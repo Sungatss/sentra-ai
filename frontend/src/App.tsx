@@ -107,8 +107,8 @@ export function App() {
         <div className="page" hidden={page !== "check" || isRun}>
           <Composer key={draft} scenarios={scenarios} health={health} evaluation={evaluation} rules={deny.length} onStart={start} />
         </div>
-        {pair && <div className="page"><Compare key={hash} baselineId={pair[0]} runId={pair[1]} onAgain={again} onNew={restart} /></div>}
-        {runId && <div className="page"><RunView key={runId} runId={runId} onAgain={again} onNew={restart} /></div>}
+        {pair && <div className="page"><Compare key={hash} baselineId={pair[0]} runId={pair[1]} health={health} onAgain={again} onNew={restart} /></div>}
+        {runId && <div className="page"><RunView key={runId} runId={runId} health={health} onAgain={again} onNew={restart} /></div>}
         {page === "rules" && <div className="page"><Rules deny={deny} onChange={setDeny} /></div>}
         {page === "evidence" && <div className="page"><Evidence e={evaluation} /></div>}
         {page === "audit" && <div className="page"><Audit /></div>}
@@ -124,7 +124,7 @@ function Status({ health }: { health: Health }) {
   const ok = health.llm_ready && health.sandbox_ready;
   const text = !health.sandbox_ready ? t("Песочница недоступна", "Sandbox offline") : !health.llm_ready ? t("Модель не подключена", "No live model") : t("Всё готово", "All systems ready");
   return (
-    <p className="status" title={`${text}. ${health.agent_model}`}>
+    <p className="status" title={`${text}. ${t("ИИ-помощник", "AI agent")}: ${health.agent_model}. ${t("Анализатор безопасности", "Security analyzer")}: ${health.guard_model}`}>
       <i className={ok ? "dot ok" : "dot bad"} />
       <span className="nav-label"><b>{text}</b><small>{health.agent_model}</small></span>
     </p>

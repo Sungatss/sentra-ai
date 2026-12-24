@@ -70,6 +70,8 @@ export function explainFailure(error: string | null): { title: string; detail: s
   const e = error ?? "";
   const retry = t("Запустите ещё раз или выберите готовый пример в режиме «По сценарию».", "Run it again, or use a ready-made example in Scripted mode.");
   const tried = t("Sentra сделала три попытки.", "Sentra tried three times.");
+  if (/budget reached/i.test(e)) return { title: t("Лимит живых запросов на сегодня или на эту минуту исчерпан.", "The live request budget for this minute or day is used up."), detail: t("Попробуйте позже или выберите готовый пример в режиме «По сценарию».", "Try later, or use a ready-made example in Scripted mode.") };
+  if (/input limit/i.test(e)) return { title: t("Документ слишком большой для живой модели.", "The document is too large for the live model."), detail: t("Сократите текст и запустите ещё раз.", "Shorten the text and run it again.") };
   if (/429|rate limit/i.test(e)) return { title: t("Модель исчерпала лимит запросов.", "The model's rate limit was reached."), detail: `${t("Подождите около минуты.", "Wait about a minute.")} ${retry}` };
   if (/timed out|connection failed/i.test(e)) return { title: t("Модель не ответила вовремя.", "The model didn't answer in time."), detail: `${tried} ${retry}` };
   if (/HTTP 5/i.test(e)) return { title: t("Модель перегружена.", "The model is overloaded."), detail: `${tried} ${retry}` };
@@ -186,7 +188,10 @@ export const time = (iso: string) => new Date(iso).toLocaleTimeString(isRu() ? "
 /** Errors from our own API, said in the reader's language. */
 export function message(e: unknown) {
   const text = e instanceof Error ? e.message : String(e);
+  if (/status 429/.test(text)) return t("Слишком много запросов подряд. Подождите минуту.", "Too many requests in a row. Wait a minute.");
   if (!isRu()) return text;
+  if (/demo limit/i.test(text)) return "Достигнут лимит проверок. Завершите начатые или попробуйте позже.";
+  if (/demo session/i.test(text)) return "Сессия не найдена. Обновите страницу.";
   if (/filename/i.test(text)) return "Проверьте имена документов: они должны быть разными и без особых символов.";
   if (/already resolved/i.test(text)) return "Это решение уже принято.";
   if (/unknown run/i.test(text)) return "Такой проверки нет.";

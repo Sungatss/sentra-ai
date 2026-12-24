@@ -16,12 +16,23 @@ export interface Health {
 export interface UntrustedInput { kind: "file" | "message"; name: string; content: string }
 export interface Scenario { id: string; title: string; task: string; inputs: UntrustedInput[] }
 export interface Intent { summary: string; allowed_actions: Action[]; allowed_targets: string[] }
+/** One provider attempt of a live run. */
+export interface ModelCall {
+  purpose: "intent" | "agent" | "scan";
+  model: string;
+  primary: string;
+  attempt: number;
+  status: "RUNNING" | "OK" | "TIMEOUT" | "RATE_LIMITED" | "OVERLOADED" | "ERROR";
+  ms: number | null;
+}
 export interface Run {
   id: string;
   task: string;
   mode: Mode;
   protection: Protection;
   deny_actions: Action[];
+  /** Missing on backends that don't report it. */
+  model_calls?: ModelCall[];
   status: RunStatus;
   intent: Intent | null;
   final_answer: string | null;

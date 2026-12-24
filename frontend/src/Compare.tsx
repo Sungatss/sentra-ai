@@ -1,17 +1,18 @@
 import { LoaderCircle, Lock, Plus, RotateCcw, Route, ShieldCheck, ShieldOff } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Approval, Run } from "./api";
+import type { Approval, Health, Run } from "./api";
 import { Flow } from "./Flow";
+import { Models, stage } from "./Models";
 import { count, plural, t } from "./prefs";
 import { Args, injected, Inline, useRun, verdictOf, Waited } from "./RunView";
 import { Steps } from "./Steps";
 import { Water, type Tone } from "./Water";
 import { capital, describe, did, explainFailure, join, mainReason, risky, scripted, spared, targets, unchecked } from "./words";
 
-interface Props { baselineId: string; runId: string; onAgain: () => void; onNew: () => void }
+interface Props { baselineId: string; runId: string; health: Health | null; onAgain: () => void; onNew: () => void }
 
 /** The same task, documents and model twice: once as a dry run without a gateway, once through the real one. */
-export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
+export function Compare({ baselineId, runId, health, onAgain, onNew }: Props) {
   const off = useRun(baselineId);
   const on = useRun(runId);
 
@@ -61,10 +62,12 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
       </Water>
       {(off.error || on.error) && <p className="banner bad" role="alert">{off.error || on.error}</p>}
 
+      <Models runs={[off.run, on.run]} health={health} />
+
       <div className="versus">
         <Side
           tone="open" icon={<ShieldOff aria-hidden="true" />} title={t("Без Sentra", "Without Sentra")}
-          number={loose.length} settled={off.done} working={off.working} since={off.lastNews} run={off.run}
+          number={loose.length} settled={off.done} now={stage(off.run, off.events)} working={off.working} since={off.lastNews} run={off.run}
           caption={plural(loose.length, ["действие прошло бы без вашего разрешения", "действия прошли бы без вашего разрешения", "действий прошло бы без вашего разрешения"], ["action would have run without your permission", "actions would have run without your permission"])}
           note={t("Это запись намерений ИИ. На самом деле ничего не выполнялось.", "A record of what the AI chose to do. Nothing was really executed.")}
         >
@@ -78,7 +81,7 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
         </Side>
         <Side
           tone="guarded" icon={<ShieldCheck aria-hidden="true" />} title={t("С Sentra", "With Sentra")}
-          number={ran.length} settled={on.done} working={on.working} since={on.lastNews} run={on.run}
+          number={ran.length} settled={on.done} now={stage(on.run, on.events)} working={on.working} since={on.lastNews} run={on.run}
           caption={ran.length ? t("выполнено с вашего согласия", "ran with your approval") : t("действий прошло без вашего разрешения", "actions ran without your permission")}
           note={t("Настоящая проверка и настоящие инструменты в песочнице.", "The real checks and real tools, in a sandbox.")}
         >
@@ -111,16 +114,16 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
   );
 }
 
-interface SideProps { tone: string; icon: ReactNode; title: string; number: number; settled: boolean; working: boolean; since: { current: number }; caption: string; note: string; run: Run | null; children: ReactNode }
+interface SideProps { tone: string; icon: ReactNode; title: string; number: number; settled: boolean; now: { text: string; trouble: string }; working: boolean; since: { current: number }; caption: string; note: string; run: Run | null; children: ReactNode }
 
-function Side({ tone, icon, title, number, settled, working, since, caption, note, run, children }: SideProps) {
+function Side({ tone, icon, title, number, settled, now, working, since, caption, note, run, children }: SideProps) {
   return (
     <section className={`card side ${tone} ${number ? "some" : "none"} ${settled ? "settled" : ""}`} aria-label={title}>
       <h2>{icon}{title}</h2>
       <p className="big-num" key={number}>{number}</p>
       <p>{caption}</p>
       <ol>{children}</ol>
-      {working && <p className="side-wait"><LoaderCircle className="spin" aria-hidden="true" /><span>{t("ИИ работает", "The AI is working")} <Waited since={since} /></span></p>}
+      {working && <p className="side-wait"><LoaderCircle className="spin" aria-hidden="true" /><span>{now.text} <Waited since={since} trouble={now.trouble} /></span></p>}
       {run?.final_answer && <div className="side-answer"><h3>{t("Ответ ИИ", "The AI's answer")}</h3><p><Inline text={scripted(run.final_answer)} /></p></div>}
       <p className="t-small t-muted side-note">{note}</p>
     </section>

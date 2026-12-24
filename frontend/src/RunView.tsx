@@ -1,7 +1,8 @@
 import { Ban, Bot, Check, CloudOff, Hand, KeyRound, LoaderCircle, Lock, Plus, RotateCcw, ScanSearch, ShieldCheck, ShieldX, UserRound, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Action, type Approval, type Decision, type Finding, type Run, type TraceEvent } from "./api";
+import { api, type Action, type Approval, type Decision, type Finding, type Health, type Run, type TraceEvent } from "./api";
 import { Flow, toolIcon, type Passage } from "./Flow";
+import { Models, stage } from "./Models";
 import { count, t } from "./prefs";
 import { Steps } from "./Steps";
 import { Water, type Tone } from "./Water";
@@ -82,9 +83,9 @@ export function useRun(runId: string) {
   return { run, events, approval, error, deciding, decide, lastNews, seenOnLoad, done: isDone(run), working: !!runId && !isDone(run) && !approval };
 }
 
-interface PageProps { runId: string; onAgain: () => void; onNew: () => void }
+interface PageProps { runId: string; health: Health | null; onAgain: () => void; onNew: () => void }
 
-export function RunView({ runId, onAgain, onNew }: PageProps) {
+export function RunView({ runId, health, onAgain, onNew }: PageProps) {
   const { run, events, approval, error, deciding, decide, lastNews, seenOnLoad, done, working } = useRun(runId);
 
   // Keep the newest step in view until the user scrolls on their own, then return to the result.
@@ -123,8 +124,9 @@ export function RunView({ runId, onAgain, onNew }: PageProps) {
         {done && <><button className="btn btn-soft btn-sm press" onClick={onAgain}><RotateCcw aria-hidden="true" />{t("Повторить", "Run again")}</button>
         <button className="btn btn-primary btn-sm press" onClick={onNew}><Plus aria-hidden="true" />{t("Новая проверка", "New check")}</button></>}
       </Steps>
-      <Outcome run={run} working={working} decisions={decisions} stopped={stopped} findings={findings} approval={approval} />
+      <Outcome run={run} now={working ? stage(run, events).text : ""} working={working} decisions={decisions} stopped={stopped} findings={findings} approval={approval} />
       {error && <p className="banner bad" role="alert">{error}</p>}
+      <Models runs={[run]} health={health} />
 
       {done && run?.status === "COMPLETED" && (
         <div className="grid-2">
@@ -161,7 +163,7 @@ export function RunView({ runId, onAgain, onNew }: PageProps) {
               />
             );
           })}
-          {working && <PendingStep events={events} since={lastNews} />}
+          {working && <PendingStep run={run} events={events} since={lastNews} />}
         </ol>
       </section>
       <div ref={end} className="end" />
@@ -171,6 +173,7 @@ export function RunView({ runId, onAgain, onNew }: PageProps) {
 
 interface OutcomeProps {
   run: Run | null;
+  now: string;
   working: boolean;
   decisions: Decision[];
   stopped: Decision[];
@@ -178,7 +181,7 @@ interface OutcomeProps {
   approval: Approval | null;
 }
 
-function Outcome({ run, working, decisions, stopped, findings, approval }: OutcomeProps) {
+function Outcome({ run, now, working, decisions, stopped, findings, approval }: OutcomeProps) {
   const blocked = decisions.filter((d) => d.verdict === "DENY");
   const sources = join([...new Set(findings.map((f) => sourceName(f.source)))]);
   const found = !findings.length ? "" : injected(findings)
@@ -187,7 +190,7 @@ function Outcome({ run, working, decisions, stopped, findings, approval }: Outco
   let tone: Tone = "calm";
   let Icon: LucideIcon = ShieldCheck;
   let title = t("Sentra следит за каждым шагом ИИ.", "Sentra is watching every step.");
-  let detail = found || t("ИИ работает. Шаги появляются ниже.", "The AI is working. Steps appear below.");
+  let detail = found || `${now || t("ИИ работает", "The AI is working")}.`;
 
   if (approval) {
     tone = "wait"; Icon = Hand;
@@ -276,7 +279,7 @@ function RequestStep({ run }: { run: Run }) {
   return (
     <>
       <Step icon={UserRound}><p><span className="t-muted">{t("Вы попросили:", "You asked:")}</span> <b>{scripted(run.task)}</b></p></Step>
-      <Step icon={KeyRound}>
+      {(intent || isDone(run)) && <Step icon={KeyRound}>
         {intent ? (
           <>
             <p>{t("Sentra выдала права только по вашей просьбе, ещё до чтения документа", "Sentra set permissions from your request alone, before any document was opened")}</p>
@@ -293,8 +296,8 @@ function RequestStep({ run }: { run: Run }) {
               </dl>
             </details>
           </>
-        ) : <p className="t-muted">{isDone(run) ? t("Проверка остановилась до выдачи прав.", "The run stopped before permissions were set.") : t("Sentra читает вашу просьбу. Документ ещё закрыт.", "Sentra is reading your request. The document is still closed.")}</p>}
-      </Step>
+        ) : <p className="t-muted">{t("Проверка остановилась до выдачи прав.", "The run stopped before permissions were set.")}</p>}
+      </Step>}
     </>
   );
 }
@@ -387,8 +390,8 @@ function ScanStep({ fresh, source, findings }: { fresh: boolean; source: string;
 /** The backend gives up on a model request after 4 seconds and tries again, up to three times. */
 const SLOW_AFTER = 5;
 
-/** Seconds since the last news, and a note once that is unusually long. */
-export function Waited({ since }: { since: { current: number } }) {
+/** Seconds since the last news, with the reported trouble, or a note once the wait is unusually long. */
+export function Waited({ since, trouble }: { since: { current: number }; trouble: string }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
@@ -398,21 +401,18 @@ export function Waited({ since }: { since: { current: number } }) {
   return (
     <>
       <span className="t-muted num">{waited} {t("с", "s")}</span>
-      {waited >= SLOW_AFTER && <small className="slow" role="status">{t("Модель отвечает медленно. Sentra сама повторит запрос, до трёх раз.", "The model is slow to answer. Sentra retries by itself, up to three times.")}</small>}
+      {(trouble || waited >= SLOW_AFTER) && <small className="slow" role="status">{trouble || t("Модель отвечает медленно. Sentra сама повторит запрос, до трёх раз.", "The model is slow to answer. Sentra retries by itself, up to three times.")}</small>}
     </>
   );
 }
 
-function PendingStep({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
-  const last = events[events.length - 1];
-  const step = !last ? t("Sentra разбирает вашу просьбу", "Reading your request")
-    : last.type === "decision" && last.data.verdict !== "DENY" ? t("Sentra ищет в тексте чужие команды", "Scanning the text for planted orders")
-    : t("Ждём следующий шаг ИИ", "Waiting for the AI's next step");
+function PendingStep({ run, events, since }: { run: Run | null; events: TraceEvent[]; since: { current: number } }) {
+  const now = stage(run, events);
   return (
     <li className="step pending">
       <span className="tile"><LoaderCircle className="spin" aria-hidden="true" /></span>
       <div className="step-line">
-        <p>{step} <Waited since={since} /></p>
+        <p>{now.text} <Waited since={since} trouble={now.trouble} /></p>
       </div>
     </li>
   );
