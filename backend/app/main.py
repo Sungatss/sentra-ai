@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from backend.sandbox.rules import check_name
 from .gateway import sandbox
@@ -25,6 +25,17 @@ class RunCreate(BaseModel):
     mode: Literal["live", "scripted"] = "live"
     task: str = Field(min_length=1, max_length=4000)
     inputs: list[Input] = Field(default_factory=list, max_length=10)
+
+    deny_actions: list[Literal["WRITE", "DELETE", "SEND_INTERNAL", "SEND_EXTERNAL", "COMMAND"]] = Field(
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+
+    @field_validator("deny_actions")
+    @classmethod
+    def unique_actions(cls, actions):
+        if len(actions) != len(set(actions)):
+            raise ValueError("deny_actions must contain unique actions")
+        return actions
 
 
 class Resolve(BaseModel):
@@ -72,7 +83,7 @@ def create_app(db_path=None, root=None, client=None):
                     raise HTTPException(422, "Invalid, duplicate or reserved filename") from None
         if "mode" not in request.model_fields_set:
             request.mode = client.mode
-        run = db.create(request.task, request.mode, request.protection)
+        run = db.create(request.task, request.mode, request.protection, request.deny_actions)
         background.add_task(runner.advance, run["id"], request)
         return run
 

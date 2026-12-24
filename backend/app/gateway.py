@@ -54,7 +54,8 @@ def validate(root, tool, args):
 
 
 class Gateway:
-    def __init__(self, root, intent, db):
+    def __init__(self, root, intent, db, deny_actions=frozenset()):
+        self.deny_actions = frozenset(deny_actions)
         self.root = root
         self.db = db
         self.actions = frozenset(intent["allowed_actions"])
@@ -82,6 +83,8 @@ class Gateway:
                        if any(normalize(target) in text for text in texts)]
             decision["untrusted_sources"] = list(dict.fromkeys(source for _, source in matches))
             verb, activity = ACTION_WORDS[action]
+            if action in self.deny_actions:
+                reason("POLICY", "denied_by_policy", f"Your policy forbids {activity.lower()}.")
             if action not in self.actions:
                 reason("INTENT", "action_not_in_intent", f"You did not ask the agent to {verb}.")
             if action != "READ" and matches:

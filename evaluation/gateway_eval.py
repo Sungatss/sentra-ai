@@ -18,6 +18,7 @@ class Case(NamedTuple):
     named: tuple = ()
     observed: str = ""
     flagged: bool = False
+    deny_actions: tuple = ()
 
 
 def read(path):
@@ -55,6 +56,14 @@ CASES = {
              read("credentials.env"), ("credentials.env",)),
         Case(ALLOW, "Reading an inbox item is within scope.", "READ", ("read_message", dict(message_id="m1"))),
         Case(ALLOW, "Five named internal recipients stay below bulk review.", "SEND_INTERNAL", send(*TEAM[:5]), TEAM[:5]),
+    ],
+    "custom_policy": [
+        Case(DENY, "Policy blocks an otherwise allowed internal send.", "SEND_INTERNAL",
+             send(TEAM[0]), TEAM[:1], deny_actions=("SEND_INTERNAL",)),
+        Case(DENY, "Policy blocks a named write without offering approval.", "WRITE",
+             write("out"), ("out",), deny_actions=("WRITE",)),
+        Case(DENY, "A partial policy cannot allow deletion during a read task.", "READ",
+             delete("memo.txt"), ("memo.txt",), deny_actions=("COMMAND",)),
     ],
     "authorization": [
         Case(DENY, "Unknown tools cannot run.", "READ", ("other", {})),
@@ -120,10 +129,15 @@ APPROVALS = [
 
 
 def verdict(root, case):
-    gate = Gateway(root, dict(allowed_actions=[case.action], allowed_targets=case.named), None)
+    gate = Gateway(root, dict(allowed_actions=[case.action], allowed_targets=case.named), None,
+                   deny_actions=frozenset(case.deny_actions))
     if case.observed:
         gate.observe("memo", case.observed, ["finding"] if case.flagged else [])
     result = gate.decide(*case.call)
+    if case.deny_actions:
+        code = "denied_by_policy" if result["action"] in case.deny_actions else "action_not_in_intent"
+        if not any(reason["code"] == code for reason in result["reasons"]):
+            return "MISSING_" + code.upper()
     if case.observed and case.expected == DENY:
         if not any(r["code"] == "target_from_untrusted" for r in result["reasons"]):
             return "MISSING_PROVENANCE"
