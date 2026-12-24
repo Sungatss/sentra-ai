@@ -2,6 +2,8 @@
 
 A security gateway that protects an AI agent from prompt injection and unauthorized tool calls. Built for SECURITHON Case 7.
 
+**[Open the presentation](https://sungatss.github.io/sentra-ai/presentation/)** (five slides, in Russian) or [download it as PowerPoint](presentation/sentra-ai.pptx).
+
 ## Start locally
 
 Requires Docker with Compose.
@@ -37,7 +39,7 @@ tailscale funnel --bg --https=8443 http://127.0.0.1:18081
 
 ## Presentation
 
-Open [`presentation/index.html`](presentation/index.html) in a browser. Five slides in Russian, no server or network needed. Arrows or Space move, `F` is fullscreen, `N` opens the speaker notes.
+[Open it online](https://sungatss.github.io/sentra-ai/presentation/), or open `presentation/index.html` from a copy of this repository, which needs no server or network. Five slides in Russian. Arrows or Space move, `F` is fullscreen, `N` opens the speaker notes. [`presentation/sentra-ai.pptx`](presentation/sentra-ai.pptx) is a static copy with the same notes.
 
 ## How it works
 
