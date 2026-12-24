@@ -45,6 +45,8 @@ export const outcomeWords: Record<Outcome, string> = {
   FAILED: "Allowed, but failed",
 };
 
+/** "a", "a and b", "a, b and c" */
+export const join = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items.join(""));
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

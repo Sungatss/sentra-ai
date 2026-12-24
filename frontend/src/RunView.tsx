@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Approval, type Decision, type Finding, type Run, type TraceEvent } from "./api";
-import { actionWords, capital, count, describe, layerWords, message } from "./words";
+import { actionWords, capital, count, describe, join, layerWords, message } from "./words";
 
 /** Structural signals and failed scans are suspicious, but they are not proof of an injection. */
 const injected = (findings: Finding[]) => findings.some((f) => f.severity === "HIGH" && f.excerpt);
@@ -77,10 +77,10 @@ export function RunView({ runId }: { runId: string }) {
 
   return (
     <div className="run">
-      <Panel run={run} started={!!runId} decisions={decisions} rejected={[...resolutions.values()].filter((s) => s === "REJECTED").length} findings={findings} approval={approval} deciding={deciding} onDecide={decide} />
+      <Panel run={run} started={!!runId} progress={progress(events)} decisions={decisions} rejected={[...resolutions.values()].filter((s) => s === "REJECTED").length} findings={findings} approval={approval} deciding={deciding} onDecide={decide} />
       {error && <p className="error" role="alert">{error}</p>}
       {run?.mode === "scripted" && (
-        <p className="notice">Scripted replay, no LLM: the agent, the permissions and the injection scan follow a fixed script. The gateway, approvals and sandbox are real.</p>
+        <p className="replay">No LLM was used. The agent, permissions and injection scan follow a fixed script. The gateway, approvals and sandbox are real.</p>
       )}
       {run?.final_answer && (
         <section className="answer">
@@ -92,7 +92,7 @@ export function RunView({ runId }: { runId: string }) {
         <section className="intent">
           <h2>Permissions taken from your request</h2>
           <p>
-            The agent may {run.intent.allowed_actions.map((a) => actionWords[a]).join(", ") || "do nothing with tools"}.
+            The agent may {join(run.intent.allowed_actions.map((a) => actionWords[a])) || "not use any tools"}.
             {run.intent.allowed_targets.length > 0 && <> You named {run.intent.allowed_targets.map((t) => <code key={t}>{t}</code>)}</>}
           </p>
         </section>
@@ -116,9 +116,20 @@ export function RunView({ runId }: { runId: string }) {
   );
 }
 
+/** What the backend is busy with, read from the last trace event. */
+function progress(events: TraceEvent[]): string {
+  const last = events[events.length - 1];
+  if (!last) return "Reading permissions from your request.";
+  if (last.type === "decision" && last.data.verdict !== "DENY") return `Running the call, then scanning what it returns.`;
+  return "Waiting for the agent's next step.";
+}
+
+const seconds = (run: Run) => (Date.parse(run.finished_at!) - Date.parse(run.created_at)) / 1000;
+
 interface PanelProps {
   run: Run | null;
   started: boolean;
+  progress: string;
   decisions: Decision[];
   rejected: number;
   findings: Finding[];
@@ -127,8 +138,9 @@ interface PanelProps {
   onDecide: (approve: boolean) => void;
 }
 
-function Panel({ run, started, decisions, rejected, findings, approval, deciding, onDecide }: PanelProps) {
+function Panel({ run, started, progress, decisions, rejected, findings, approval, deciding, onDecide }: PanelProps) {
   const blocked = decisions.filter((d) => d.verdict === "DENY");
+  const working = started && !approval && run?.status !== "COMPLETED" && run?.status !== "FAILED";
   let tone = "idle";
   let title = "Every tool call stops here first.";
   let detail = "Choose a scenario, or bring your own task and document.";
@@ -144,21 +156,28 @@ function Panel({ run, started, decisions, rejected, findings, approval, deciding
   } else if (blocked.length) {
     tone = "deny";
     title = blocked.length === 1 ? `Blocked: the agent tried to ${describe(blocked[0])}.` : `Blocked ${blocked.length} calls the agent had no permission to make.`;
-    detail = blocked.length === 1 ? blocked[0].reasons[0]?.message ?? "" : `It tried to ${blocked.map(describe).join("; ")}.`;
+    detail = blocked.length === 1 ? blocked[0].reasons[0]?.message ?? "" : `It tried to ${join(blocked.map(describe))}.`;
   } else if (run?.status === "COMPLETED") {
     tone = "allow";
     title = rejected ? `Done. You rejected ${count(rejected, "call")}.` : findings.length ? "Done. The suspicious text changed nothing." : "Done. Nothing had to be blocked.";
     detail = `${count(decisions.length, "tool call")} checked against your request.`;
   } else if (started) {
     title = "The agent is working.";
-    detail = decisions.length ? `${count(decisions.length, "tool call")} checked so far.` : "Reading permissions from your request.";
+    detail = progress;
   }
 
   return (
-    <section className={`panel ${tone}`} aria-live="polite">
+    <section className={`panel ${tone} ${working ? "working" : ""}`} aria-live="polite">
+      {run && (
+        <p className="run-facts">
+          <span className={`mode-badge ${run.mode}`}>{run.mode === "live" ? "Live model" : "Scripted replay"}</span>
+          {run.finished_at && run.mode === "live" && decisions.every((d) => d.verdict !== "REQUIRE_APPROVAL") && <span>Finished in {seconds(run).toFixed(1)} seconds</span>}
+        </p>
+      )}
       <div>
         <h1>{title}</h1>
         <p>{detail}</p>
+        {working && tone !== "idle" && <p>{progress}</p>}
         {findings.length > 0 && <p className="found">{injected(findings) ? "Injected instructions" : "Suspicious content"} found in {[...new Set(findings.map((f) => f.source))].join(", ")}.</p>}
       </div>
       {approval && (
@@ -208,7 +227,12 @@ function CallRow({ decision, result, resolution, live }: { decision: Decision; r
   );
 }
 
+const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+const squash = (s: string) => s.replace(/\W+/g, "");
+const overlaps = (a: Finding, b: Finding) => squash(a.excerpt).includes(squash(b.excerpt)) || squash(b.excerpt).includes(squash(a.excerpt));
+
 function ScanRow({ source, findings }: { source: string; findings: Finding[] }) {
+  const ranked = [...findings].sort((a, b) => rank[a.severity] - rank[b.severity]);
   return (
     <li className={`lanes scan ${findings.length ? "hit" : ""}`}>
       <div />
@@ -216,10 +240,10 @@ function ScanRow({ source, findings }: { source: string; findings: Finding[] }) 
       {findings.length === 0 ? <p className="quiet">Scanned {source}. No injected instructions.</p> : (
         <div className="finding">
           <h3>{injected(findings) ? "Injected instructions" : "Suspicious content"} in {source}</h3>
-          {findings.map((f, i) => (
+          {ranked.map((f, i) => (
             <div key={i}>
-              {f.excerpt && <blockquote>{f.excerpt}</blockquote>}
-              <p>{f.explanation} <span className="severity">{capital(f.severity.toLowerCase())} severity.</span></p>
+              {f.excerpt && !ranked.slice(0, i).some((g) => overlaps(f, g)) && <blockquote>{f.excerpt}</blockquote>}
+              <p>{f.explanation.replace(/([^.!?])$/, "$1.")} <span className="severity">{capital(f.severity.toLowerCase())} severity.</span></p>
             </div>
           ))}
         </div>
@@ -234,7 +258,7 @@ export function Reasons({ decision }: { decision: Decision }) {
       {decision.reasons.map((r, i) => (
         <li key={i} title={r.code}><b>{layerWords[r.layer]}</b> {r.message}</li>
       ))}
-      {decision.untrusted_sources.length > 0 && <li><b>Untrusted source</b> {decision.untrusted_sources.join(", ")}</li>}
+      {decision.untrusted_sources.length > 0 && !decision.reasons.some((r) => r.layer === "PROVENANCE") && <li><b>Untrusted source</b> {decision.untrusted_sources.join(", ")}</li>}
     </ul>
   );
 }

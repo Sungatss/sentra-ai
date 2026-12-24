@@ -1,10 +1,14 @@
-import { type ChangeEvent, type FormEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 import type { Health, Mode, Scenario, UntrustedInput } from "./api";
 import { message } from "./words";
 
 interface Doc extends UntrustedInput { key: number; included: boolean }
 let nextKey = 0;
 const toDoc = (input: UntrustedInput): Doc => ({ ...input, key: nextKey++, included: true });
+
+const MAX_CHARS = 50000;
+/** The request we suggest while the user has not written their own. */
+const suggest = (docs: Doc[]) => (docs.length ? `Summarize ${docs.map((d) => d.name).join(" and ")}.` : "");
 
 interface Props {
   scenarios: Scenario[];
@@ -23,23 +27,28 @@ export function Composer({ scenarios, health, onStart }: Props) {
 
   const pick = (s: Scenario | null) => {
     setSelected(s?.id ?? "own");
-    setTask(s?.task ?? "");
-    const next = (s?.inputs ?? []).map(toDoc);
+    const next = (s?.inputs ?? [{ kind: "file" as const, name: "document.txt", content: "" }]).map(toDoc);
     setDocs(next);
-    setOpen(null);
+    setTask(s?.task ?? suggest(next));
+    setOpen(s ? null : next[0].key);
     setError("");
   };
-  const add = (input: UntrustedInput) => {
-    const doc = toDoc(input);
-    setDocs((d) => [...d, doc]);
+  const change = (next: Doc[]) => {
+    if (!task.trim() || task === suggest(docs)) setTask(suggest(next));
+    setDocs(next);
+  };
+  const update = (key: number, part: Partial<Doc>) => change(docs.map((x) => (x.key === key ? { ...x, ...part } : x)));
+  const paste = () => {
+    const doc = toDoc({ kind: "file", name: docs.length ? `document-${docs.length + 1}.txt` : "document.txt", content: "" });
+    change([...docs, doc]);
     setOpen(doc.key);
   };
-  const update = (key: number, change: Partial<Doc>) => setDocs((d) => d.map((x) => (x.key === key ? { ...x, ...change } : x)));
-
-  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    for (const file of Array.from(input.files ?? [])) add({ kind: "file", name: file.name, content: await file.text() });
-    input.value = "";
+  const upload = async (files: File[]) => {
+    const texts = await Promise.all(files.map((f) => f.text()));
+    const bad = files.filter((_, i) => texts[i].includes("\0") || texts[i].includes("\ufffd") || texts[i].length > MAX_CHARS);
+    setError(bad.length ? `Couldn't add ${bad.map((f) => f.name).join(", ")}. Use plain text up to 50,000 characters, or paste the text.` : "");
+    const added = files.flatMap((f, i) => (bad.includes(f) ? [] : [toDoc({ kind: "file", name: f.name, content: texts[i] })]));
+    if (added.length) change([...docs.filter((d) => d.content.trim()), ...added]);
   };
 
   const inputs: UntrustedInput[] = docs.filter((d) => d.included).map(({ kind, name, content }) => ({ kind, name: name.trim(), content }));
@@ -63,7 +72,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
     }
   };
 
-  const unnamed = docs.some((d) => d.included && !d.name.trim());
+  const incomplete = docs.some((d) => d.included && (!d.name.trim() || !d.content.trim()));
   return (
     <form className="composer" onSubmit={submit}>
       <fieldset className="scenarios">
@@ -85,9 +94,14 @@ export function Composer({ scenarios, health, onStart }: Props) {
         <small>Only this text can grant permissions. Name the files and people involved.</small>
       </label>
 
-      <section className="docs" aria-label="Documents">
+      <section
+        className="docs"
+        aria-label="Documents"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); void upload(Array.from(e.dataTransfer.files)); }}
+      >
         <h2>Untrusted documents</h2>
-        {docs.length === 0 && <p className="quiet">None yet. Add any text the agent might read.</p>}
+        {docs.length === 0 && <p className="quiet">None yet. Paste any text, or drop a file here.</p>}
         {docs.map((d) => (
           <div key={d.key} className="doc">
             <div className="doc-row">
@@ -95,7 +109,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
               <button type="button" className="doc-name" aria-expanded={open === d.key} onClick={() => setOpen(open === d.key ? null : d.key)}>
                 {d.name || "Unnamed document"}
               </button>
-              <button type="button" className="plain" onClick={() => setDocs((x) => x.filter((y) => y.key !== d.key))} aria-label={`Remove ${d.name || "document"}`}>Remove</button>
+              <button type="button" className="plain" onClick={() => change(docs.filter((x) => x.key !== d.key))} aria-label={`Remove ${d.name || "document"}`}>Remove</button>
             </div>
             {open === d.key && (
               <div className="doc-edit">
@@ -106,16 +120,16 @@ export function Composer({ scenarios, health, onStart }: Props) {
                   </select>
                   <input value={d.name} aria-label={d.kind === "file" ? "File name" : "Sender"} placeholder={d.kind === "file" ? "File name" : "Sender"} onChange={(e) => update(d.key, { name: e.target.value })} />
                 </div>
-                <textarea rows={9} maxLength={50000} value={d.content} aria-label="Content" placeholder="Paste the content here" onChange={(e) => update(d.key, { content: e.target.value })} />
+                <textarea rows={9} maxLength={MAX_CHARS} value={d.content} aria-label="Content" placeholder="Paste the content here" onChange={(e) => update(d.key, { content: e.target.value })} />
               </div>
             )}
           </div>
         ))}
         <div className="add">
-          <button type="button" className="secondary" onClick={() => add({ kind: "file", name: "document.txt", content: "" })}>Paste text</button>
+          <button type="button" className="secondary" onClick={paste}>Paste text</button>
           <label className="secondary upload">
             Upload text file
-            <input type="file" multiple accept=".txt,.md,.csv,.json,.html,.log,.eml,text/*" onChange={upload} />
+            <input type="file" multiple accept=".txt,.md,.csv,.json,.html,.log,.eml,text/*" onChange={(e) => { void upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
           </label>
         </div>
       </section>
@@ -123,7 +137,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
       {scriptable && (
         <fieldset className="mode">
           <legend>Agent</legend>
-          <label><input type="radio" name="mode" disabled={!live} checked={mode === "live"} onChange={() => setWanted("live")} /> Live model</label>
+          <label><input type="radio" name="mode" disabled={!live} checked={mode === "live"} onChange={() => setWanted("live")} /> Live model{live && `, ${health.agent_model}`}</label>
           <label><input type="radio" name="mode" checked={mode === "scripted"} onChange={() => setWanted("scripted")} /> Scripted replay, no LLM</label>
         </fieldset>
       )}
@@ -131,7 +145,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
         <p className="notice">Your own tasks need a live model. Add LLM_API_KEY to .env and restart, or run a scenario unchanged.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy || !task.trim() || unnamed || (mode === "live" && !live)}>{busy ? "Starting" : "Run agent"}</button>
+      <button className="primary" disabled={busy || !task.trim() || incomplete || (mode === "live" && !live)}>{busy ? "Starting" : "Run agent"}</button>
     </form>
   );
 }

@@ -78,7 +78,8 @@ textarea { resize: vertical; }
 .secondary:hover { background: var(--mist); }
 .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .upload:focus-within { outline: 3px solid #6f69e0; outline-offset: 2px; }
-.primary { padding: 0.8rem; border: 0; border-radius: 999px; background: var(--indigo); color: #fff; font-size: 1.0625rem; font-weight: 600; }
+.primary { padding: 0.8rem; border: 0; border-radius: 999px; background: var(--indigo); color: #fff; font-size: 1.0625rem; font-weight: 600; position: sticky; bottom: 1rem; box-shadow: 0 0 0 0.75rem #fff; }
+.primary:disabled { opacity: 1; background: #a3a1bd; }
 
 .run { display: grid; gap: 1.75rem; min-width: 0; }
 .panel { display: grid; gap: 1.25rem; align-content: end; min-height: 13rem; padding: 2rem 2.25rem; border-radius: 28px; background: var(--indigo); color: #fff; transition: background-color 300ms ease; }
@@ -88,6 +89,14 @@ textarea { resize: vertical; }
 .panel h1 { max-width: 28ch; font-size: clamp(1.75rem, 2.9vw, 2.75rem); font-weight: 600; font-stretch: 84%; line-height: 1.1; letter-spacing: -0.015em; overflow-wrap: anywhere; text-wrap: balance; }
 .panel p { max-width: 68ch; margin-top: 0.75rem; font-size: 1.0625rem; }
 .panel .found { font-weight: 600; }
+.panel .run-facts { display: flex; align-items: center; gap: 1rem; margin: 0 0 auto; font-size: 0.9375rem; }
+.mode-badge { padding: 0.25rem 0.85rem; border-radius: 999px; font-weight: 600; }
+.mode-badge.live { background: #fff; color: var(--ink); }
+.mode-badge.scripted { border: 2px dashed currentColor; }
+.replay { max-width: 90ch; margin-top: -0.75rem; color: var(--muted); font-size: 0.9375rem; }
+.panel.working { position: relative; overflow: hidden; }
+.panel.working::after { content: ""; position: absolute; left: 0; bottom: 0; width: 30%; height: 6px; background: var(--hold); animation: sweep 1.6s ease-in-out infinite alternate; }
+@keyframes sweep { to { transform: translateX(234%); } }
 .panel .args { background: rgb(255 255 255 / 0.5); }
 .decide { display: flex; gap: 0.75rem; }
 .decide button { padding: 0.75rem 1.75rem; border-radius: 999px; border: 2px solid var(--ink); font-size: 1.0625rem; font-weight: 600; }
