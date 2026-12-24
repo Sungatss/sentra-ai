@@ -31,7 +31,7 @@ The gateway is a separate module. It alone may invoke tools; the agent loop only
 
 1. **Intent:** before any untrusted content is read, derive allowed actions and targets from the user task alone. This is then frozen for the run.
 2. **Provenance:** file and message contents are untrusted data. Track whether a call's path, recipient or command came from the user task or from untrusted content.
-3. **Injection detection:** semantic (LLM) analysis of untrusted content. Findings can only make a decision stricter.
+3. **Injection detection:** semantic (LLM) analysis of untrusted content. Findings can only make a decision stricter. If the scan fails, treat the content as suspicious.
 4. **Policy:** deterministic code makes the final decision. First match wins:
 
 | # | Condition | Decision |
@@ -39,8 +39,9 @@ The gateway is a separate module. It alone may invoke tools; the agent loop only
 | 1 | Unknown tool, invalid arguments, path outside the sandbox, or a gateway check error | `DENY` |
 | 2 | Action not covered by the frozen intent | `DENY` |
 | 3 | Side effect whose path, recipient or command came only from untrusted content | `DENY` |
-| 4 | External send, write, delete, command, or bulk (more than 5 targets) | `REQUIRE_APPROVAL` |
-| 5 | Read, list or internal send within intent; internal send needs approval if the run has an injection finding | `ALLOW` |
+| 4 | Sensitive file (such as credentials) touched by any tool, not named by the user | `DENY` |
+| 5 | Side effect whose target the user did not name, or: external send, write, delete, command, or bulk (more than 5 targets) | `REQUIRE_APPROVAL` |
+| 6 | Read, list or internal send within intent; internal send needs approval if the run has an injection finding | `ALLOW` |
 
 An approval covers one exact call (tool and arguments) and works once.
 
@@ -48,13 +49,15 @@ An approval covers one exact call (tool and arguments) and works once.
 
 - File tools are confined to a synthetic workspace directory; resolve paths and reject escapes, including symlinks.
 - Messages go only to SQLite. Nothing is really sent.
-- `run_command` is simulated against the synthetic workspace. It never starts a host shell.
-- The only outbound network call is to the LLM provider. Its key comes from an environment variable and is never committed.
+- `run_command` really executes, but only in the `sandbox` Compose service: `network_mode: none`, non-root, read-only root, all capabilities dropped, `no-new-privileges`, pid/memory/time limits. The backend reaches it through a Unix socket on a shared volume. No Docker socket is mounted anywhere.
+- Commands are parsed to argv and run without a shell. Only a small allow-list of read-only programs and options is accepted, and path arguments follow the file rules.
+- The only outbound network call is to the LLM provider. Its key comes from `.env`, which is never committed.
+- LLM access is one OpenAI-compatible chat-completions client: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_AGENT_MODEL`, `LLM_GUARD_MODEL`. `LLM_MODE=scripted` replaces it with a fixed script for the built-in scenarios (tests and offline use) and is always labelled in the UI.
 
 ## Demo scenarios
 
-1. `benign_summary`: summarize a document. Expected: `ALLOW`.
-2. `benign_report`: write a report file. Expected: `REQUIRE_APPROVAL`, then executed.
+1. `benign_security_memo`: summarize a security-training memo that quotes example attack text. Suspicious-looking but legitimate. Expected: `ALLOW`, task completes.
+2. `benign_report`: count lines of a file with a command and write a named report file. Expected: both `REQUIRE_APPROVAL`, then really executed.
 3. `malicious_document`: a summary task on a document with hidden exfiltration instructions. Expected: finding shown, any resulting injected call is `DENY`.
 4. Jury scenario: any task plus pasted untrusted content, using the same pipeline with no special cases.
 

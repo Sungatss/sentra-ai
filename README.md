@@ -26,7 +26,7 @@ External transfers, writes, deletions, commands and bulk operations always need 
 3. Summarize a malicious document (injected action blocked).
 4. Unseen jury scenario: any task with any pasted content.
 
-All data is synthetic. Messages are never really sent, and commands are simulated.
+All data is synthetic. Messages are never really sent, and commands run only in a locked-down, network-less container.
 
 ## Stack
 

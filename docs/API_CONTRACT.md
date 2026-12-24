@@ -2,7 +2,7 @@
 
 Shared between `backend/` and `frontend/`. Coordinate before changing it.
 
-- Base path `/api`, JSON only. Backend on port 8000; the frontend uses relative `/api` URLs through a proxy.
+- Base path `/api`, JSON only. Backend on port 8000 inside Docker; the frontend uses relative `/api` URLs through a proxy.
 - IDs are opaque strings. Timestamps are ISO 8601 UTC.
 - Errors use FastAPI's `{"detail": ...}`: 404 unknown ID, 409 approval already resolved, 422 invalid body.
 - No authentication: local demo only.
@@ -11,6 +11,7 @@ Shared between `backend/` and `frontend/`. Coordinate before changing it.
 
 | Method and path | Body | Response |
 |---|---|---|
+| `GET /api/health` | | 200 `Health` |
 | `GET /api/scenarios` | | 200 `Scenario[]` |
 | `POST /api/runs` | `RunCreate` | 202 `Run` (executes in the background) |
 | `GET /api/runs` | | 200 `Run[]`, newest first |
@@ -64,6 +65,17 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentra.example/api-contract.json",
   "$defs": {
+    "Health": {
+      "type": "object",
+      "required": ["llm_mode", "agent_model", "guard_model", "llm_ready", "sandbox_ready"],
+      "properties": {
+        "llm_mode": { "enum": ["live", "scripted"], "description": "scripted must be labelled in the UI" },
+        "agent_model": { "type": "string" },
+        "guard_model": { "type": "string" },
+        "llm_ready": { "type": "boolean", "description": "False when live mode has no key or model configured" },
+        "sandbox_ready": { "type": "boolean" }
+      }
+    },
     "UntrustedInput": {
       "type": "object",
       "required": ["kind", "name", "content"],
