@@ -25,6 +25,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_AGENT_MODEL: ${LLM_AGENT_MODEL:-gpt-4o-mini}
       LLM_GUARD_MODEL: ${LLM_GUARD_MODEL:-gpt-4o-mini}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
       SENTRA_ROOT: /workspace
       SENTRA_DB: /state/sentra.db
     volumes:

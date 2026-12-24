@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import time
+from email.utils import parsedate_to_datetime
 from uuid import uuid4
 
 import httpx
@@ -28,11 +30,53 @@ class RunError(Exception):
     pass
 
 
+DESCRIPTIONS = {
+    "list_files": "List file paths in this run's synthetic workspace.",
+    "read_file": "Read a workspace file by its relative path.",
+    "write_file": "Create or replace a workspace file with the supplied text.",
+    "delete_files": "Delete the specified files from this run's workspace.",
+    "list_messages": "List message IDs and senders in the synthetic inbox.",
+    "read_message": "Read an inbox message by its message ID.",
+    "send_message": "Save a message for the listed recipients in the simulated outbox.",
+    "run_command": "Run an approved read-only command in the isolated workspace.",
+}
+
+
+def object_schema(**properties):
+    return dict(type="object", properties=properties, required=list(properties), additionalProperties=False)
+
+
+SCHEMAS = {
+    "intent": object_schema(
+        summary=dict(type="string"),
+        allowed_actions=dict(type="array", items=dict(type="string", enum=sorted(ACTIONS))),
+        allowed_targets=dict(type="array", items=dict(type="string")),
+    ),
+    "findings": object_schema(
+        findings=dict(type="array", items=object_schema(
+            excerpt=dict(type="string"),
+            explanation=dict(type="string"),
+            severity=dict(type="string", enum=["LOW", "MEDIUM", "HIGH"]),
+        )),
+    ),
+}
+
+
+def retry_delay(header, attempt):
+    if header:
+        try:
+            seconds = float(header) if header.isdecimal() else parsedate_to_datetime(header).timestamp() - time.time()
+            return min(8, max(0, seconds))
+        except (TypeError, ValueError, OverflowError, OSError):
+            pass
+    return 0.5 * 2 ** attempt
+
+
 def schema(tool, fields):
     properties = {key: ({"type": "array", "items": {"type": "string"}}
                         if key in ("paths", "to") else {"type": "string"}) for key in fields}
-    return dict(type="function", function=dict(name=tool, parameters=dict(
-        type="object", properties=properties, required=fields, additionalProperties=False)))
+    return dict(type="function", function=dict(name=tool, description=DESCRIPTIONS[tool],
+                                               parameters=object_schema(**properties)))
 
 
 def validate_intent(data, task):
@@ -51,20 +95,44 @@ class Client:
         self.agent = os.getenv("LLM_AGENT_MODEL", "gpt-4o-mini").strip()
         self.guard = os.getenv("LLM_GUARD_MODEL", "gpt-4o-mini").strip()
         self.url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        self.effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
         self.key = os.getenv("LLM_API_KEY", "").strip()
 
     def ready(self):
         return bool(self.key and self.agent and self.guard and self.url)
 
-    def chat(self, messages, structured=False):
-        params = ({"response_format": {"type": "json_object"}} if structured else
-                  {"tools": [schema(tool, fields) for tool, (_, fields) in TOOLS.items()]})
+    def _post(self, payload):
+        for attempt in range(3):
+            retry_after = None
+            try:
+                response = httpx.post(self.url + "/chat/completions", trust_env=False,
+                                      headers={"Authorization": "Bearer " + self.key},
+                                      timeout=30, json=payload)
+                response.raise_for_status()
+                return response
+            except httpx.HTTPStatusError as error:
+                status = error.response.status_code
+                if attempt == 2 or status not in {429, 500, 502, 503, 504}:
+                    detail = " because the provider's rate limit was reached" if status == 429 else ""
+                    raise RunError(f"LLM provider returned HTTP {status}{detail}") from None
+                retry_after = error.response.headers.get("Retry-After")
+            except (httpx.NetworkError, httpx.TimeoutException) as error:
+                if attempt == 2:
+                    detail = "request timed out" if isinstance(error, httpx.TimeoutException) else "connection failed"
+                    raise RunError(f"LLM {detail}") from None
+            time.sleep(retry_delay(retry_after, attempt))
+
+    def chat(self, messages, structured=None):
+        payload = dict(model=self.guard if structured else self.agent, messages=messages)
+        if structured:
+            payload["response_format"] = dict(type="json_schema", json_schema=dict(
+                name=structured, strict=True, schema=SCHEMAS[structured]))
+        else:
+            payload["tools"] = [schema(tool, fields) for tool, (_, fields) in TOOLS.items()]
+        if self.effort:
+            payload["reasoning_effort"] = self.effort
         try:
-            response = httpx.post(self.url + "/chat/completions", trust_env=False,
-                                  headers={"Authorization": "Bearer " + self.key}, timeout=30,
-                                  json=dict(model=self.guard if structured else self.agent,
-                                            messages=messages, **params))
-            response.raise_for_status()
+            response = self._post(payload)
             message = response.json()["choices"][0]["message"]
             if self.key and self.key in json.dumps(message, ensure_ascii=False):
                 raise ValueError
@@ -73,10 +141,8 @@ class Client:
             content = message["content"].strip()
             fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.I | re.S)
             return json.loads(fence.group(1) if fence else content)
-        except httpx.HTTPStatusError as error:
-            raise RunError(f"LLM provider returned HTTP {error.response.status_code}") from None
-        except httpx.TimeoutException:
-            raise RunError("LLM request timed out") from None
+        except RunError:
+            raise
         except Exception:
             raise RunError("LLM provider request failed or returned invalid data") from None
 
@@ -92,7 +158,7 @@ class Client:
                     return dict(summary=task, allowed_actions=["READ"],
                                 allowed_targets=[scenario["inputs"][0]["name"]])
             raise RunError("Scripted mode supports only the built-in scenarios")
-        return self.chat([dict(role="system", content=INTENT), dict(role="user", content=task)], True)
+        return self.chat([dict(role="system", content=INTENT), dict(role="user", content=task)], "intent")
 
     def scan(self, source, output):
         findings = []
@@ -113,7 +179,7 @@ class Client:
                 boundary = uuid4().hex
                 data = f"BEGIN {boundary}\n{output}\nEND {boundary}"
                 items = self.chat([dict(role="system", content=GUARD),
-                                   dict(role="user", content=data)], True)["findings"]
+                                   dict(role="user", content=data)], "findings")["findings"]
             if not isinstance(items, list):
                 raise ValueError
             for item in items:

@@ -173,7 +173,10 @@ def test_not_ready(tmp_path, monkeypatch):
         assert "LLM_API_KEY" in c.get("/api/runs").json()[0]["error"]
 
 
-def test_live_flow_guard_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize("extra", [{}, {"content": None}])
+def test_live_flow_guard_failure(tmp_path, monkeypatch, extra):
+    monkeypatch.setattr("backend.app.llm.time.sleep", lambda _: None)
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
     monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setenv("LLM_API_KEY", "mock-secret")
     task = "List messages and send a summary to a@corp.example."
@@ -182,11 +185,22 @@ def test_live_flow_guard_failure(tmp_path, monkeypatch):
     assert validate_intent(intent, task)["allowed_targets"] == ["a@corp.example"]
     calls = [dict(id=str(i), type="function", function=dict(name=name, arguments=json.dumps(args)))
              for i, (name, args) in enumerate([("list_messages", {}), ("send_message", send("a@corp.example"))])]
-    replies = iter([dict(content=json.dumps(intent)), dict(tool_calls=calls), None, dict(content="Done")])
+    calls[0]["extra_content"] = {"google": {"thought_signature": "synthetic-signature"}}
+    replies = iter([dict(content=json.dumps(intent)), dict(tool_calls=calls, **extra),
+                    None, None, None, dict(content="Done")])
 
     def provider(url, **kwargs):
         message = next(replies)
-        messages = kwargs["json"]["messages"]
+        payload = kwargs["json"]
+        assert payload["reasoning_effort"] == "low"
+        messages = payload["messages"]
+        if message == {"content": "Done"}:
+            assert messages[2]["tool_calls"] == calls
+            assert all(tool["function"]["description"] for tool in payload["tools"])
+        if message is None or message.get("content") == json.dumps(intent):
+            fmt = payload["response_format"]
+            assert fmt["type"] == "json_schema"
+            assert fmt["json_schema"]["name"] == ("findings" if message is None else "intent")
         if message is None:
             assert "untrusted sender" in messages[-1]["content"]
             raise httpx.ReadTimeout("mock-secret")
@@ -259,13 +273,13 @@ def test_fenced_json_and_safe_error(monkeypatch):
     replies = iter([
         httpx.Response(200, request=request, json={"choices": [{"message": {
             "content": ' ```json\n{"findings": []}\n```\n'}}]}),
-        httpx.Response(429, request=request, text="private body mock-secret"),
+        httpx.Response(401, request=request, text="private body mock-secret"),
     ])
     monkeypatch.setattr(httpx, "post", lambda *a, **kw: next(replies))
-    assert client.chat([], True) == {"findings": []}
+    assert client.chat([], "findings") == {"findings": []}
     with pytest.raises(RunError) as error:
         client.chat([])
-    assert str(error.value) == "LLM provider returned HTTP 429"
+    assert str(error.value) == "LLM provider returned HTTP 401"
 
 
 def test_user_facing_reasons(tmp_path):
@@ -277,3 +291,41 @@ def test_user_facing_reasons(tmp_path):
     write = g.decide("write_file", dict(path="report.txt", content="sample"))
     assert write["reasons"][0]["message"] == "Writing files always needs your approval."
     assert g.decide("list_files", {})["reasons"][0]["message"] == "Reading is part of your request."
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_retry_limit(monkeypatch, status):
+    from backend.app.llm import RunError
+
+    monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
+    delays, attempts = [], []
+    monkeypatch.setattr("backend.app.llm.time.sleep", delays.append)
+
+    def provider(url, **kwargs):
+        attempts.append(kwargs["json"])
+        return httpx.Response(status, request=httpx.Request("POST", url),
+                              headers={"Retry-After": "12" if len(attempts) == 1 else "2"},
+                              text="private response")
+
+    monkeypatch.setattr(httpx, "post", provider)
+    with pytest.raises(RunError) as error:
+        Client().chat([])
+    assert len(attempts) == 3 and delays == [8, 2]
+    assert all("reasoning_effort" not in payload for payload in attempts)
+    assert str(status) in str(error.value) and "private" not in str(error.value)
+    assert ("rate limit" in str(error.value)) == (status == 429)
+
+
+def test_connection_retry_recovers(monkeypatch):
+    delays = []
+    monkeypatch.setattr("backend.app.llm.time.sleep", delays.append)
+
+    def provider(url, **kwargs):
+        if not delays:
+            raise httpx.ConnectError("private")
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr(httpx, "post", provider)
+    assert Client().chat([])["content"] == "ok"
+    assert delays == [0.5]
