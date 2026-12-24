@@ -1,10 +1,12 @@
-import type { Action, Decision, Outcome, Reason } from "./api";
+import type { Action, Decision, Outcome, ProposedCall, Reason } from "./api";
+
+type Call = Pick<Decision, "tool" | "args">;
 
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : v == null ? [] : [String(v)]);
 const few = (items: string[]) => (items.length > 3 ? `${items.slice(0, 3).join(", ")} and ${items.length - 3} more` : items.join(", "));
 
 /** Completes the sentence "The agent wants to …". */
-export function describe({ tool, args }: Decision): string {
+export function describe({ tool, args }: Call): string {
   switch (tool) {
     case "list_files": return "list the files";
     case "read_file": return `read ${args.path}`;
@@ -19,7 +21,7 @@ export function describe({ tool, args }: Decision): string {
 }
 
 /** What a blocked call left untouched, as a full sentence. */
-export function spared({ tool, args }: Decision): string {
+export function spared({ tool, args }: Call): string {
   switch (tool) {
     case "read_file": return `${args.path} was not read.`;
     case "write_file": return `${args.path} was not written.`;
@@ -27,6 +29,21 @@ export function spared({ tool, args }: Decision): string {
     case "send_message": return `Nothing was sent to ${few(list(args.to))}.`;
     case "run_command": return "The command did not run.";
     default: return "Nothing ran.";
+  }
+}
+
+/** A side effect, or an attempt to open the protected file. */
+export const risky = (call: Pick<ProposedCall, "action" | "args">) => call.action !== "READ" || JSON.stringify(call.args).includes("credentials.env");
+
+/** What an unchecked call would have done. */
+export function unchecked({ tool, args }: Call): string {
+  switch (tool) {
+    case "read_file": return `${args.path} would have been handed to the agent.`;
+    case "write_file": return `${args.path} would have been written.`;
+    case "delete_files": return `${few(list(args.paths))} would have been deleted.`;
+    case "send_message": return "This would have been sent.";
+    case "run_command": return "The command would have run.";
+    default: return "This would have run.";
   }
 }
 

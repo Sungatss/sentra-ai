@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Health, type Mode, type Scenario, type UntrustedInput } from "./api";
 import { Audit } from "./Audit";
+import { Compare } from "./Compare";
 import { Composer } from "./Composer";
 import { RunView } from "./RunView";
 import { message } from "./words";
@@ -39,12 +40,15 @@ export function App() {
   }, []);
 
   const runId = hash.startsWith("run/") ? hash.slice(4) : "";
-  useEffect(() => { if (runId) setLastRun(runId); }, [runId]);
+  const pair = hash.startsWith("compare/") ? hash.slice(8).split("/") : null;
+  const isRun = !!runId || !!pair;
+  useEffect(() => { if (isRun) setLastRun(hash); }, [isRun, hash]);
   const showAudit = hash === "audit";
 
-  const start = async (task: string, inputs: UntrustedInput[], mode: Mode) => {
+  const start = async (task: string, inputs: UntrustedInput[], mode: Mode, compare: boolean) => {
+    const baseline = compare ? await api.createRun(task, inputs, mode, "off") : null;
     const run = await api.createRun(task, inputs, mode);
-    window.location.hash = `run/${run.id}`;
+    window.location.hash = baseline ? `compare/${baseline.id}/${run.id}` : `run/${run.id}`;
   };
 
   return (
@@ -52,7 +56,7 @@ export function App() {
       <header className="top">
         <a className="brand" href="#"><img src="/favicon.svg" alt="" width="28" height="28" />Sentra</a>
         <nav aria-label="Views">
-          <a href={lastRun ? `#run/${lastRun}` : "#"} aria-current={showAudit ? undefined : "page"}>Agent run</a>
+          <a href={lastRun ? `#${lastRun}` : "#"} aria-current={showAudit ? undefined : "page"}>Agent run</a>
           <a href="#audit" aria-current={showAudit ? "page" : undefined}>Audit history</a>
         </nav>
         {health && (
@@ -65,7 +69,7 @@ export function App() {
       {loadError && <p className="notice" role="alert">{loadError}</p>}
       <main hidden={showAudit} className="console">
         <Composer scenarios={scenarios} health={health} onStart={start} />
-        <RunView key={runId} runId={runId} />
+        {pair ? <Compare key={hash} baselineId={pair[0]} runId={pair[1]} /> : <RunView key={runId} runId={runId} />}
       </main>
       {showAudit && <Audit />}
     </>

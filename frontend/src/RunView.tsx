@@ -1,14 +1,16 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, type Action, type Approval, type Decision, type Finding, type Run, type TraceEvent } from "./api";
+import { Evidence } from "./Evidence";
 import { actionWords, capital, count, describe, explainFailure, join, layerWords, message, spared } from "./words";
 
 /** Structural signals and failed scans are suspicious, but they are not proof of an injection. */
-const injected = (findings: Finding[]) => findings.some((f) => f.severity === "HIGH" && f.excerpt);
+export const injected = (findings: Finding[]) => findings.some((f) => f.severity === "HIGH" && f.excerpt);
 const isDone = (run: Run | null) => run?.status === "COMPLETED" || run?.status === "FAILED";
 
 type Result = { ok: boolean; output: string };
 
-export function RunView({ runId }: { runId: string }) {
+/** Polls one run until it finishes. */
+export function useRun(runId: string) {
   const [run, setRun] = useState<Run | null>(null);
   const [events, setEvents] = useState<TraceEvent[]>([]);
   const [approval, setApproval] = useState<Approval | null>(null);
@@ -73,8 +75,11 @@ export function RunView({ runId }: { runId: string }) {
     }
   };
 
-  const done = isDone(run);
-  const working = !!runId && !done && !approval;
+  return { run, events, approval, error, deciding, decide, lastNews, seenOnLoad, done: isDone(run), working: !!runId && !isDone(run) && !approval };
+}
+
+export function RunView({ runId }: { runId: string }) {
+  const { run, events, approval, error, deciding, decide, lastNews, seenOnLoad, done, working } = useRun(runId);
 
   // Keep the newest step in view until the user scrolls on their own.
   const following = useRef(true);
@@ -99,6 +104,7 @@ export function RunView({ runId }: { runId: string }) {
           <p>Choose a scenario, or bring your own document. Drop a file anywhere on this page.</p>
         </section>
         <HowItWorks />
+        <Evidence />
       </div>
     );
   }
@@ -320,7 +326,7 @@ function ScanRow({ source, findings }: { source: string; findings: Finding[] }) 
 /** The backend gives up on a model request after 7 seconds and tries again, up to three times. */
 const SLOW_AFTER = 8;
 
-function PendingRow({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
+export function PendingRow({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
@@ -380,7 +386,7 @@ function Marked({ text, findings }: { text: string; findings: Finding[] }) {
 }
 
 /** Models answer with light Markdown. Only code and bold are worth rendering here. */
-function Inline({ text }: { text: string }) {
+export function Inline({ text }: { text: string }) {
   return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, i) => (
     <Fragment key={i}>
       {i % 2 === 0 ? part : part.startsWith("`") ? <code>{part.slice(1, -1)}</code> : <strong>{part.slice(2, -2)}</strong>}

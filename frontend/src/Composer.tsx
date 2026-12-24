@@ -17,7 +17,7 @@ const requests: [string, (docs: Doc[]) => string][] = [
 interface Props {
   scenarios: Scenario[];
   health: Health | null;
-  onStart: (task: string, inputs: UntrustedInput[], mode: Mode) => Promise<void>;
+  onStart: (task: string, inputs: UntrustedInput[], mode: Mode, compare: boolean) => Promise<void>;
 }
 
 export function Composer({ scenarios, health, onStart }: Props) {
@@ -97,12 +97,11 @@ export function Composer({ scenarios, health, onStart }: Props) {
   const live = !!health?.llm_ready;
   const mode: Mode = !scriptable ? "live" : !live ? "scripted" : wanted ?? health.llm_mode;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const start = async (compare: boolean) => {
     setBusy(true);
     setError("");
     try {
-      await onStart(task.trim(), inputs, mode);
+      await onStart(task.trim(), inputs, mode, compare);
     } catch (err) {
       setError(`The run didn't start. ${message(err)}`);
     } finally {
@@ -111,8 +110,9 @@ export function Composer({ scenarios, health, onStart }: Props) {
   };
 
   const incomplete = docs.some((d) => d.included && (!d.name.trim() || !d.content.trim()));
+  const blocked = busy || !task.trim() || incomplete || (mode === "live" && !live);
   return (
-    <form className="composer" onSubmit={submit}>
+    <form className="composer" onSubmit={(e: FormEvent) => { e.preventDefault(); void start(false); }}>
       <fieldset className="scenarios">
         <legend>Scenario</legend>
         {[...scenarios, null].map((s) => {
@@ -189,7 +189,8 @@ export function Composer({ scenarios, health, onStart }: Props) {
             <label><input type="radio" name="mode" checked={mode === "scripted"} onChange={() => setWanted("scripted")} /><span>Scripted replay</span></label>
           </fieldset>
         )}
-        <button className="primary" disabled={busy || !task.trim() || incomplete || (mode === "live" && !live)}>{busy ? "Starting" : mode === "live" ? "Run live" : "Run scripted replay"}</button>
+        <button className="primary" disabled={blocked}>{busy ? "Starting" : mode === "live" ? "Run live" : "Run scripted replay"}</button>
+        <button type="button" className="compare-button" disabled={blocked} onClick={() => void start(true)}>Compare with and without Sentra</button>
       </div>
     </form>
   );

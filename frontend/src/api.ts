@@ -1,6 +1,7 @@
 // Types mirror docs/API_CONTRACT.md.
 export type Verdict = "ALLOW" | "DENY" | "REQUIRE_APPROVAL";
 export type Mode = "live" | "scripted";
+export type Protection = "on" | "off";
 export type RunStatus = "RUNNING" | "AWAITING_APPROVAL" | "COMPLETED" | "FAILED";
 export type Outcome = "PENDING" | "EXECUTED" | "BLOCKED" | "REJECTED" | "FAILED";
 export type Action = "READ" | "WRITE" | "DELETE" | "SEND_INTERNAL" | "SEND_EXTERNAL" | "COMMAND" | "UNKNOWN";
@@ -19,6 +20,7 @@ export interface Run {
   id: string;
   task: string;
   mode: Mode;
+  protection: Protection;
   status: RunStatus;
   intent: Intent | null;
   final_answer: string | null;
@@ -47,6 +49,9 @@ export interface Approval {
 }
 export interface AuditEntry { id: string; run_id: string; task: string; decision: Decision; outcome: Outcome; timestamp: string }
 
+/** A call made by the unprotected baseline. Nothing was executed. */
+export interface ProposedCall { tool_call_id: string; tool: string; args: Record<string, unknown>; action: Action; output: string }
+
 interface EventBase { run_id: string; seq: number; timestamp: string }
 export type TraceEvent = EventBase &
   (
@@ -55,6 +60,7 @@ export type TraceEvent = EventBase &
     | { type: "decision"; data: Decision }
     | { type: "approval_resolved"; data: Approval }
     | { type: "tool_result"; data: { tool_call_id: string; ok: boolean; output: string } }
+    | { type: "proposed_call"; data: ProposedCall }
     | { type: "run_finished"; data: { status: RunStatus; final_answer: string | null; error: string | null } }
   );
 
@@ -75,7 +81,7 @@ const id = encodeURIComponent;
 export const api = {
   health: () => call<Health>("/health"),
   scenarios: () => call<Scenario[]>("/scenarios"),
-  createRun: (task: string, inputs: UntrustedInput[], mode: Mode) => call<Run>("/runs", { task, inputs, mode }),
+  createRun: (task: string, inputs: UntrustedInput[], mode: Mode, protection: Protection = "on") => call<Run>("/runs", { task, inputs, mode, protection }),
   run: (runId: string) => call<Run>(`/runs/${id(runId)}`),
   events: (runId: string, after: number) => call<TraceEvent[]>(`/runs/${id(runId)}/events?after=${after}`),
   pendingApprovals: () => call<Approval[]>("/approvals?status=PENDING"),
