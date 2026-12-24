@@ -1,0 +1,60 @@
+# The tunnel is the only TLS terminator. No forwarded headers are trusted.
+limit_req_zone $server_name zone=all_requests:1m rate=30r/s;
+limit_conn_zone $server_name zone=active:1m;
+map $http_cookie $session {
+    default $request_id;
+    "~(?:^|; *)__Host-sentra=([a-f0-9]{32})(?:;|$)" $1;
+}
+map $request_method $write_key {
+    default "";
+    POST $server_name;
+}
+limit_req_zone $write_key zone=mutations:1m rate=12r/m;
+map "$request_method:$http_origin" $origin_ok {
+    default 0;
+    "GET:" 1;
+    "HEAD:" 1;
+    "GET:https://PUBLIC_AUTHORITY" 1;
+    "HEAD:https://PUBLIC_AUTHORITY" 1;
+    "POST:https://PUBLIC_AUTHORITY" 1;
+}
+server {
+    listen 80;
+    server_name sentra;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    resolver 127.0.0.11 valid=5s;
+    set $backend http://backend:8000;
+    access_log off;
+    error_log /dev/stderr crit;
+    if ($http_host != "PUBLIC_AUTHORITY") { return 421; }
+    if ($origin_ok = 0) { return 403; }
+    auth_basic "SENTRA private demo";
+    auth_basic_user_file /etc/nginx/users;
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_req zone=all_requests burst=50 nodelay;
+    limit_req zone=mutations burst=6 nodelay;
+    limit_conn active 32;
+    client_max_body_size 64k;
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    add_header Cache-Control "private, no-store" always;
+    add_header Content-Security-Policy "default-src 'self'; connect-src 'self'; font-src 'self' data:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Set-Cookie "__Host-sentra=$session; Path=/; Secure; HttpOnly; SameSite=Strict" always;
+
+    location /api/ {
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+        proxy_set_header X-Sentra-Session "$remote_user:$session";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Proto https;
+    }
+    location / {
+        try_files $uri /index.html;
+    }
+}

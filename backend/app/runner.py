@@ -26,7 +26,7 @@ class Runner:
         self.db, self.root, self.client = db, root, client
         self.pending = {}
 
-    def advance(self, rid, request=None, approval=None):
+    def advance(self, rid, request=None, approval=None, owner=""):
         try:
             if approval:
                 flow = self.pending.pop(approval["id"])
@@ -36,7 +36,7 @@ class Runner:
                 decision = next(flow)
             aid = uuid4().hex
             self.pending[aid] = flow
-            self.db.record(rid, self.db.run(rid)["task"], decision, aid)
+            self.db.record(rid, self.db.run(rid, owner)["task"], decision, aid)
         except StopIteration as done:
             self.db.finish(rid, answer=done.value)
         except RunError as error:

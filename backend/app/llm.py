@@ -3,6 +3,7 @@ import os
 import re
 import time
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
@@ -127,12 +128,16 @@ class Client:
         self.guard = os.getenv("LLM_GUARD_MODEL", "gpt-4o-mini").strip()
         self.url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
-        self.key = os.getenv("LLM_API_KEY", "").strip()
+        key_file = os.getenv("LLM_API_KEY_FILE")
+        self.key = (Path(key_file).read_text() if key_file else os.getenv("LLM_API_KEY", "")).strip()
+        self.reserve_attempt = None
 
     def ready(self):
         return bool(self.key and self.agent and self.guard and self.url)
 
     def _attempt(self, purpose, payload, model, attempt):
+        if self.reserve_attempt and not self.reserve_attempt():
+            raise RunError("Public Gemini budget reached. Try later or use scripted mode.")
         start = time.monotonic()
         status = "connection_error"
         try:
@@ -186,6 +191,10 @@ class Client:
                 name=structured, strict=True, schema=SCHEMAS[structured]))
         else:
             payload["tools"] = [schema(tool, fields) for tool, (_, fields) in TOOLS.items()]
+        if self.reserve_attempt:
+            if len(json.dumps(payload, ensure_ascii=False).encode()) > 98304:
+                raise RunError("This request exceeds the public model input limit.")
+            payload["max_tokens"] = 2048
         if self.effort:
             payload["reasoning_effort"] = self.effort
         try:

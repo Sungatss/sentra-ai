@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export SENTRA_ACCESS_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sentra-m15"
+exec docker compose --env-file "${SENTRA_ENV:-.env}" -p sentra-public -f docker-compose.yml -f deploy/public.compose.yml "$@"

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir="${XDG_STATE_HOME:-$HOME/.local/state}/sentra-m15"
+authority=${1:?Supply the HTTPS hostname and optional port}
+account=${2:-presenter}
+[[ $authority =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?$ && $account =~ ^[a-zA-Z0-9_]{1,32}$ ]] || exit 2
+umask 077
+mkdir -p "$dir"
+chmod 700 "$dir"
+if [[ ! -e $dir/$account.password ]]; then
+    openssl rand -hex 24 > "$dir/$account.password"
+fi
+# The parent directory is private. Only the hash is mounted into nginx.
+if ! grep -qs "^$account:" "$dir/users"; then
+    printf '%s:%s\n' "$account" "$(openssl passwd -6 -stdin < "$dir/$account.password")" >> "$dir/users"
+fi
+sed "s/PUBLIC_AUTHORITY/$authority/g" deploy/nginx.conf.in > "$dir/public.conf"
+chmod 644 "$dir/users" "$dir/public.conf"
+printf 'https://%s/\n' "$authority" > "$dir/url"
+printf 'URL https://%s/   User %s   Password file %s/%s.password\n' "$authority" "$account" "$dir" "$account"

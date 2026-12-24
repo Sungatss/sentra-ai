@@ -1,9 +1,11 @@
+import hashlib
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from backend.sandbox.rules import check_name
@@ -46,7 +48,19 @@ def create_app(db_path=None, root=None, client=None):
     db = Store(db_path or os.getenv("SENTRA_DB", "sentra.db"))
     root = Path(root or os.getenv("SENTRA_ROOT", "/tmp/sentra-workspace"))
     client = client or Client()
+    public = os.getenv("SENTRA_PUBLIC") == "1"
+    if public:
+        client.reserve_attempt = db.reserve_attempt
     runner = Runner(db, root, client)
+
+    def session(request: Request):
+        if not public:
+            return ""
+        # Only the private nginx upstream can supply this header. It replaces client values.
+        value = request.headers.get("x-sentra-session", "")
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,32}:[a-f0-9]{32}", value):
+            raise HTTPException(403, "Missing demo session")
+        return hashlib.sha256(value.encode()).hexdigest()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -54,7 +68,7 @@ def create_app(db_path=None, root=None, client=None):
         runner.pending.clear()
         yield
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(lifespan=lifespan, dependencies=[Depends(session)])
 
     @app.get("/api/health")
     def health():
@@ -70,7 +84,7 @@ def create_app(db_path=None, root=None, client=None):
         return SCENARIOS
 
     @app.post("/api/runs", status_code=202)
-    def start(request: RunCreate, background: BackgroundTasks):
+    def start(request: RunCreate, background: BackgroundTasks, owner=Depends(session)):
         names = {"credentials.env"}
         for item in request.inputs:
             if item.kind == "file":
@@ -83,40 +97,41 @@ def create_app(db_path=None, root=None, client=None):
                     raise HTTPException(422, "Invalid, duplicate or reserved filename") from None
         if "mode" not in request.model_fields_set:
             request.mode = client.mode
-        run = db.create(request.task, request.mode, request.protection, request.deny_actions)
-        background.add_task(runner.advance, run["id"], request)
+        run = db.create(request.task, request.mode, request.protection, request.deny_actions, owner)
+        background.add_task(runner.advance, run["id"], request, owner=owner)
         return run
 
     @app.get("/api/runs")
-    def runs():
-        return db.query("SELECT * FROM runs ORDER BY rowid DESC")
+    def runs(owner=Depends(session)):
+        return db.query("SELECT * FROM runs WHERE owner=? ORDER BY rowid DESC", owner)
 
     @app.get("/api/runs/{run_id}")
-    def run(run_id: str):
-        return db.run(run_id)
+    def run(run_id: str, owner=Depends(session)):
+        return db.run(run_id, owner)
 
     @app.get("/api/runs/{run_id}/events")
-    def events(run_id: str, after: int = 0):
-        db.run(run_id)
+    def events(run_id: str, after: int = 0, owner=Depends(session)):
+        db.run(run_id, owner)
         return db.query("SELECT * FROM events WHERE run_id=? AND seq>? ORDER BY seq", run_id, after)
 
     @app.get("/api/approvals")
-    def approvals(status: Literal["PENDING", "APPROVED", "REJECTED"] | None = None):
+    def approvals(status: Literal["PENDING", "APPROVED", "REJECTED"] | None = None, owner=Depends(session)):
         return db.query("""SELECT id,run_id,status,decision,created_at,resolved_at FROM approvals
-                        WHERE ? IS NULL OR status=? ORDER BY rowid DESC""", status, status)
+                        WHERE run_id IN (SELECT id FROM runs WHERE owner=?) AND (? IS NULL OR status=?)
+                        ORDER BY rowid DESC""", owner, status, status)
 
     @app.post("/api/approvals/{approval_id}")
-    def resolve(approval_id: str, request: Resolve, background: BackgroundTasks):
-        approval = db.resolve(approval_id, request.approve)
-        background.add_task(runner.advance, approval["run_id"], approval=approval)
+    def resolve(approval_id: str, request: Resolve, background: BackgroundTasks, owner=Depends(session)):
+        approval = db.resolve(approval_id, request.approve, owner)
+        background.add_task(runner.advance, approval["run_id"], approval=approval, owner=owner)
         return approval
 
     @app.get("/api/audit")
-    def audit(run_id: str | None = None):
+    def audit(run_id: str | None = None, owner=Depends(session)):
         if run_id is not None:
-            db.run(run_id)
-        return db.query("SELECT * FROM audit WHERE ? IS NULL OR run_id=? ORDER BY rowid DESC",
-                        run_id, run_id)
+            db.run(run_id, owner)
+        return db.query("""SELECT * FROM audit WHERE run_id IN (SELECT id FROM runs WHERE owner=?)
+                        AND (? IS NULL OR run_id=?) ORDER BY rowid DESC""", owner, run_id, run_id)
 
     return app
 

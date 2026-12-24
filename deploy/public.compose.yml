@@ -1,0 +1,31 @@
+# Overlay for docker-compose.yml. Never attach this stack to local demo volumes.
+services:
+  sandbox:
+    restart: unless-stopped
+  backend:
+    environment:
+      LLM_API_KEY: !reset null
+      LLM_API_KEY_FILE: /run/secrets/provider
+      SENTRA_PUBLIC: "1"
+    secrets: [provider]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 64
+    restart: unless-stopped
+  frontend:
+    build: !reset null
+    image: sentra-ai-frontend:redesign-freeze
+    pull_policy: never
+    ports: !override ["127.0.0.1:18081:80"]
+    volumes:
+      - ${SENTRA_ACCESS_DIR:?}/public.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${SENTRA_ACCESS_DIR:?}/users:/etc/nginx/users:ro
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    pids_limit: 64
+    restart: unless-stopped
+secrets:
+  provider:
+    file: ${SENTRA_ACCESS_DIR:?}/provider
