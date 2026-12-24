@@ -40,7 +40,9 @@ React console ──/api──> FastAPI ──> Agent loop (LLM tool calling)
 3. **Injection scan.** A guard model and structural signals inspect everything the agent reads. Findings can only make decisions stricter.
 4. **Policy.** Deterministic code gives the verdict: `ALLOW`, `DENY` or `REQUIRE_APPROVAL`. External messages, writes, deletions, commands and bulk operations are never allowed automatically.
 
-An approval is bound to the exact tool and arguments and works once. Because policy does not depend on the scan, a missed injection still grants no permission.
+You can add **Stricter rules** to a run, such as never sending outside. They are enforced by the gateway and can only tighten the policy.
+
+An approval is bound to the exact tool, arguments and run, and works once. Because policy does not depend on the scan, a missed injection still grants no permission.
 
 **Isolation.** Commands run without a shell, from a short read-only allow-list, in a container with no network, no capabilities, a read-only file system and a non-root user. Messages are stored in SQLite and never sent. All data is synthetic.
 

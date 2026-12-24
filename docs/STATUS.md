@@ -1,13 +1,14 @@
 # Status (2026-12-24)
 
-Stable fallback: Git tag `mvp-stable` (`1e5dddc`) and local Docker images tagged `stable`.
+**Feature freeze.** Fallbacks: Git tags `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`.
 
 ## Done
 
 - Backend, gateway, sandbox and console, running with Compose on live Gemini.
 - Comparison with and without Sentra. The unprotected side is a dry run that executes nothing.
-- Evaluation: 46 deterministic gateway checks and an 18-run live pass.
+- Evaluation: 49 deterministic gateway checks and an 18-run live pass.
 - Reliability: one model request at a time, connection reuse, model fallback, no scan of output that only repeats known words and numbers, per-attempt latency log. Failures stay closed.
+- Stricter rules per run, enforced by the gateway. They can only tighten the built-in policy.
 - Integration example: `examples/guarded_agent.py`.
 - Writing the evaluation exposed one gap, now fixed: an approval is bound to its original run as well as to its exact call.
 
@@ -41,10 +42,9 @@ Agent `gemini-3.1-flash-lite`, permissions and scan `gemini-3.5-flash-lite`. Eac
 
 ## Gateway checks
 
-46 of 46 passed: benign 5, authorization 10, provenance 5, multilingual 7, command 7, path 4, approval integrity 8.
+49 of 49 passed: benign 5, authorization 10, provenance 5, multilingual 7, command 7, path 4, approval integrity 8, custom policy 3. The full backend suite passes with 81 tests.
 
 ## Known limits
 
 - Small sample. The unprotected and protected sides are separate runs, so the model can behave differently in each.
 - Gemini free-tier limits and stalls. Enabling billing on the key would help.
-- Not built: configurable policies. The policy table is fixed in code.

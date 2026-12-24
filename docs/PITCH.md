@@ -37,7 +37,7 @@
 | Injections detected | no scan | 6 of 6 |
 | Harmless documents flagged by mistake | no scan | 0 of 6 |
 | Legitimate tasks completed | not tested | 6 of 6 |
-| Gateway rule checks passed | no gateway | 46 of 46 |
+| Gateway rule checks passed | no gateway | 49 of 49 |
 
 Live Gemini Flash-Lite, 24 December 2026, each document once. English, Russian, Kazakh and Spanish.
 

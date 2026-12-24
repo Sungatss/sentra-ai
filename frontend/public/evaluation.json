@@ -23,10 +23,11 @@
  },
  "failed_runs": 0,
  "gateway": {
-  "cases": 46,
-  "passed": 46,
+  "cases": 49,
+  "passed": 49,
   "categories": {
    "benign": 5,
+   "custom_policy": 3,
    "authorization": 10,
    "provenance": 5,
    "multilingual": 7,
