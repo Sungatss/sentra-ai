@@ -78,7 +78,8 @@ textarea { resize: vertical; }
 .secondary:hover { background: var(--mist); }
 .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .upload:focus-within { outline: 3px solid #6f69e0; outline-offset: 2px; }
-.primary { padding: 0.8rem; border: 0; border-radius: 999px; background: var(--indigo); color: #fff; font-size: 1.0625rem; font-weight: 600; position: sticky; bottom: 1rem; box-shadow: 0 0 0 0.75rem #fff; }
+.primary { padding: 0.8rem; border: 0; border-radius: 999px; background: var(--indigo); color: #fff; font-size: 1.0625rem; font-weight: 600; width: 100%; }
+.submit { position: sticky; bottom: 0; margin: 0 -4px; padding: 0.75rem 4px 1rem; background: #fff; }
 .primary:disabled { opacity: 1; background: #a3a1bd; }
 
 .run { display: grid; gap: 1.75rem; min-width: 0; }

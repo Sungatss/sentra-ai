@@ -145,7 +145,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
         <p className="notice">Your own tasks need a live model. Add LLM_API_KEY to .env and restart, or run a scenario unchanged.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy || !task.trim() || incomplete || (mode === "live" && !live)}>{busy ? "Starting" : "Run agent"}</button>
+      <div className="submit"><button className="primary" disabled={busy || !task.trim() || incomplete || (mode === "live" && !live)}>{busy ? "Starting" : "Run agent"}</button></div>
     </form>
   );
 }

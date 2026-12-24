@@ -15,11 +15,11 @@ Open <http://127.0.0.1:8080>. The three built-in scenarios work right away as sc
 For the real agent, and for any task or document of your own, configure a model first:
 
 ```sh
-cp .env.example .env   # set LLM_API_KEY, and LLM_BASE_URL and the models if needed
-docker compose up --build
+cp .env.example .env   # set LLM_API_KEY; the defaults use Gemini
+docker compose up -d
 ```
 
-Any provider with an OpenAI-compatible chat-completions API and tool calling can be configured. `.env` is ignored by Git.
+The defaults use Gemini through its OpenAI-compatible API. Another provider works if it supports tool calling and JSON-schema output; change `LLM_BASE_URL` and the two models. `.env` is ignored by Git.
 
 ## How it works
 
