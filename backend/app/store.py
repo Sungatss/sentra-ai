@@ -126,10 +126,10 @@ class Store:
             event(c, row["run_id"], "approval_resolved", result)
             return result
 
-    def consume(self, aid, call_id, binding):
+    def consume(self, rid, aid, call_id, binding):
         with self.transaction() as c:
-            return c.execute("""UPDATE approvals SET used=1 WHERE id=? AND call_id=? AND binding=?
-                AND status='APPROVED' AND used=0""", (aid, call_id, binding)).rowcount == 1
+            return c.execute("""UPDATE approvals SET used=1 WHERE run_id=? AND id=? AND call_id=? AND binding=?
+                AND status='APPROVED' AND used=0""", (rid, aid, call_id, binding)).rowcount == 1
 
     def result(self, rid, call_id, ok, output, outcome):
         with self.transaction() as c:
