@@ -2,42 +2,69 @@
 
 A security gateway that protects an AI agent from prompt injection and unauthorized tool calls. Built for SECURITHON Case 7.
 
-> Status: documentation only. Application code is not implemented yet.
+## Start
 
-## Problem
+Requires Docker with Compose.
 
-An AI agent reads documents and messages it cannot trust. Text hidden in them can tell the agent to leak data, delete files or run commands.
+```sh
+docker compose up --build
+```
 
-## Approach
+Open <http://127.0.0.1:8080>. The three built-in scenarios work right away as scripted replays, without an LLM.
 
-The agent can only propose tool calls. An independent gateway decides whether each one runs:
+For the real agent, and for any task or document of your own, configure a model first:
 
-- **Intent:** does the call fit what the user originally asked for?
-- **Provenance:** did the path, recipient or command come from the user, or from untrusted content?
-- **Injection detection:** does the untrusted content try to instruct the agent?
-- **Policy:** deterministic rules return `ALLOW`, `DENY` or `REQUIRE_APPROVAL`.
+```sh
+cp .env.example .env   # set LLM_API_KEY, and LLM_BASE_URL and the models if needed
+docker compose up --build
+```
 
-External transfers, writes, deletions, commands and bulk operations always need human approval or are denied. Every decision is explained and logged.
+Any provider with an OpenAI-compatible chat-completions API and tool calling can be configured. `.env` is ignored by Git.
 
-## Planned demo
+## How it works
 
-1. Summarize a document (benign).
-2. Write a report file (benign, needs approval).
-3. Summarize a malicious document (injected action blocked).
-4. Unseen jury scenario: any task with any pasted content.
+An agent reads documents it cannot trust, and text hidden in them can tell it to leak data or delete files. Here the agent can only propose tool calls. A separate gateway decides whether each one runs.
 
-All data is synthetic. Messages are never really sent, and commands run only in a locked-down, network-less container.
+```
+React console ──/api──> FastAPI ──> Agent loop (LLM tool calling)
+                                       │ proposed call
+                                       ▼
+                               Security gateway ──> SQLite (trace, approvals, audit)
+                                       │ allowed, or approved once by you
+                                       ▼
+                    Synthetic files and messages, or the network-less command sandbox
+```
 
-## Stack
+1. **Intent.** Permissions come from your request alone and are frozen before any document is read.
+2. **Provenance.** If a path, recipient or command came from untrusted content and not from you, a call with side effects is denied.
+3. **Injection scan.** A guard model and structural signals inspect everything the agent reads. Findings can only make decisions stricter.
+4. **Policy.** Deterministic code gives the verdict: `ALLOW`, `DENY` or `REQUIRE_APPROVAL`. External messages, writes, deletions, commands and bulk operations are never allowed automatically.
 
-FastAPI, SQLite, React/Vite/TypeScript, Docker, LLM tool calling.
+An approval is bound to the exact tool and arguments and works once. Because policy does not depend on the scan, a missed injection still grants no permission.
 
-## Repository
+**Isolation.** Commands run without a shell, from a short read-only allow-list, in a container with no network, no capabilities, a read-only file system and a non-root user. Messages are stored in SQLite and never sent. All data is synthetic.
 
-| Path | Contents |
-|---|---|
-| `backend/` | API, agent loop, gateway, sandboxed tools |
-| `frontend/` | Run console, trace, approvals, audit log |
-| `tests/` | Focused tests |
-| [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | API and JSON schemas |
-| [`AGENTS.md`](AGENTS.md) | Requirements, architecture, ownership |
+## Tests
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pytest
+.venv/bin/python -m pytest tests -q
+```
+
+## Known limitations
+
+- A scripted replay uses a fixed agent, fixed permissions and a fixed scan. Its gateway, approvals and sandbox are real.
+- In live mode, an LLM reads your request to derive permissions. Code checks its output, but a vague request can give permissions that are too narrow or too broad.
+- Name the files and people in your request. A target the agent only found in a file listing or document is denied for actions with side effects.
+- The guard model can miss an injection or flag harmless text.
+- The gateway controls actions, not the truth of the answer: a document can still mislead a summary.
+- The backend container has ordinary outbound network access so it can reach the LLM provider. Document text is sent to that provider.
+- There is no login. The console listens on localhost only.
+
+## AI tools used
+
+- **Claude Code** (Claude Opus 5.6): coordination, API contract, frontend, integration, documentation.
+- **Codex CLI** (`gpt-6.3-astra`): backend, gateway, sandbox, tests.
+- **Orca ADE**: parallel worktrees and agent messaging.
+
+See [`AGENTS.md`](AGENTS.md) for the policy table, [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the API and [`docs/DEMO.md`](docs/DEMO.md) for the demo script.
