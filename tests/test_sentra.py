@@ -145,9 +145,14 @@ def test_report_race(api, tmp_path):
 
 
 def test_reject_and_invalid(api):
-    start(api, 1)
+    rid = start(api, 1)
     assert api.post(pending(api), json={"approve": False}).json()["status"] == "REJECTED"
     assert api.get("/api/audit").json()[0]["outcome"] == "REJECTED"
+    events = api.get(f"/api/runs/{rid}/events").json()
+    assert [e["data"]["output"] for e in events if e["type"] == "tool_result"] == [
+        "Rejected by the user. Do not retry this or try another way to do it. "
+        "Finish without it and say what was not done."
+    ]
     assert api.post("/api/runs", json=dict(task="")).status_code == 422
     assert api.get("/api/runs/missing").status_code == 404
     api.post("/api/runs", json=dict(task="custom"))
@@ -351,7 +356,7 @@ def test_model_switches_without_delay(monkeypatch, structured, expected):
 
     monkeypatch.setattr(httpx, "post", provider)
     Client().chat([], structured)
-    assert attempts == [(model, 12) for model in expected]
+    assert attempts == list(zip(expected, (7, 12, 20)))
 
 
 def test_primary_400_stops_immediately(monkeypatch):
