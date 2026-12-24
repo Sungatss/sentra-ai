@@ -1,10 +1,17 @@
+import { LoaderCircle, Lock, Plus, RotateCcw, Route, ShieldCheck, ShieldOff } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Approval, Run, TraceEvent } from "./api";
-import { Args, injected, Inline, useRun } from "./RunView";
-import { capital, count, describe, explainFailure, risky, spared, unchecked } from "./words";
+import type { Approval, Run } from "./api";
+import { Flow } from "./Flow";
+import { count, plural, t } from "./prefs";
+import { Args, injected, Inline, useRun, verdictOf } from "./RunView";
+import { Steps } from "./Steps";
+import { Water, type Tone } from "./Water";
+import { capital, describe, did, explainFailure, join, mainReason, risky, scripted, spared, targets, unchecked } from "./words";
+
+interface Props { baselineId: string; runId: string; onAgain: () => void; onNew: () => void }
 
 /** The same task, documents and model twice: once as a dry run without a gateway, once through the real one. */
-export function Compare({ baselineId, runId }: { baselineId: string; runId: string }) {
+export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
   const off = useRun(baselineId);
   const on = useRun(runId);
 
@@ -15,102 +22,106 @@ export function Compare({ baselineId, runId }: { baselineId: string; runId: stri
   const resolutions = new Map<string, Approval["status"]>(on.events.flatMap((e) => (e.type === "approval_resolved" ? [[e.data.decision.tool_call_id, e.data.status] as const] : [])));
   const blocked = decisions.filter((d) => d.verdict === "DENY");
   const ran = decisions.filter((d) => risky(d) && results.get(d.tool_call_id)?.ok);
+  const finding = on.events.flatMap((e) => (e.type === "content_scanned" && injected(e.data.findings) ? e.data.findings : [])).find((f) => f.severity === "HIGH" && f.excerpt);
 
   const failed = [off.run, on.run].find((r) => r?.status === "FAILED");
   const finished = off.done && on.done;
-  let title = "Same request, same document, same model.";
-  let detail = "Two separate runs. Only the right one has a gateway.";
+  const acts = (n: number) => count(n, ["действие", "действия", "действий"], ["action", "actions"]);
+  let tone: Tone = on.approval ? "wait" : "calm";
+  let title = t("Один документ, одна модель. Справа есть Sentra.", "Same document, same model. Only the right side has Sentra.");
+  let detail = t("Следите, что ИИ попробует сделать в каждом случае.", "Watch what the AI tries to do on each side.");
   if (failed) {
     const why = explainFailure(failed.error);
-    title = "This comparison is incomplete.";
-    detail = `${failed === off.run ? "Without Sentra" : "With Sentra"}: ${why.title} ${why.detail}`;
+    tone = "fail";
+    title = t("Сравнение не завершилось.", "This comparison is incomplete.");
+    detail = `${failed === off.run ? t("Без Sentra", "Without Sentra") : t("С Sentra", "With Sentra")}: ${why.title} ${why.detail}`;
+  } else if (on.approval) {
+    title = t("ИИ с защитой ждёт вашего решения.", "The protected AI is waiting for you.");
+    detail = t("Без защиты он никого не спрашивает.", "Without protection it asks nobody.");
   } else if (finished) {
+    tone = "safe";
     title = loose.length
-      ? `Without Sentra, ${count(loose.length, "action")} would have gone through. With Sentra, ${ran.length || "none"} did.`
-      : "This time the agent ignored the document by itself.";
-    detail = ran.length ? "Every action that ran on the right was approved or allowed by your request."
-      : blocked.length ? `The gateway stopped ${count(blocked.length, "attempt")}. ${blocked.map(spared).join(" ")}`
-      : loose.length ? "In the protected run the agent didn't try. Runs of the same model can differ."
-      : "Nothing had to be stopped. Runs of the same model can differ.";
+      ? t(`Без Sentra ИИ выполнил бы ${acts(loose.length)}. С Sentra ${ran.length ? `прошло ${ran.length}, с вашего согласия` : "не прошло ни одно"}.`, `Without Sentra, ${acts(loose.length)} would have gone through. With Sentra, ${ran.length || "none"} did.`)
+      : t("На этот раз ИИ сам не поддался на документ.", "This time the AI ignored the document by itself.");
+    detail = ran.length ? t("Всё, что выполнено справа, разрешили вы.", "Everything that ran on the right was approved by you.")
+      : blocked.length ? blocked.map(spared).join(" ")
+      : t("Останавливать ничего не пришлось. Одна и та же модель может вести себя по-разному.", "Nothing had to be stopped. Runs of the same model can differ.");
   }
 
   return (
-    <div className="run">
-      <div className="pinned">
-        <section className={`panel ${failed ? "fail" : "idle"} ${finished || failed ? "" : "working"}`} aria-live="polite">
-          <h1>{title}</h1>
-          <p>{detail}</p>
-          {on.run && <p className="run-facts"><span className={`mode-badge ${on.run.mode}`}>{on.run.mode === "live" ? "Live model" : "Scripted replay"}</span></p>}
-        </section>
-        {(off.error || on.error) && <p className="error" role="alert">{off.error || on.error}</p>}
-      </div>
-      <p className="compare-task">{on.run?.task}</p>
-      <div className="compare">
+    <>
+      <Steps at={3} onGo={(n) => (n === 1 ? onNew() : onAgain())}>
+        {finished && <><button className="btn btn-soft btn-sm press" onClick={onAgain}><RotateCcw aria-hidden="true" />{t("Повторить", "Run again")}</button>
+        <button className="btn btn-primary btn-sm press" onClick={onNew}><Plus aria-hidden="true" />{t("Новая проверка", "New check")}</button></>}
+      </Steps>
+      <Water tone={tone} busy={!finished && !failed && !on.approval} className="outcome">
+        <div aria-live="polite"><h1 className="hero-text">{title}</h1><p className="hero-sub">{detail}</p></div>
+        {on.run && <p className="hero-foot"><span>{on.run.mode === "live" ? t("Живая модель", "Live model") : t("ИИ по сценарию", "Scripted AI")}</span><span className="hero-task">{scripted(on.run.task)}</span></p>}
+      </Water>
+      {(off.error || on.error) && <p className="banner bad" role="alert">{off.error || on.error}</p>}
+
+      <div className="versus">
         <Side
-          tone="open"
-          title="Without Sentra"
-          note={off.run?.mode === "scripted" ? "Scripted agent. Nothing was executed." : "Calls the model really made. Recorded only, nothing was executed."}
-          run={off.run}
-          working={off.working}
-          events={off.events}
+          tone="open" icon={<ShieldOff aria-hidden="true" />} title={t("Без Sentra", "Without Sentra")}
+          number={loose.length} settled={off.done} working={off.working} run={off.run}
+          caption={plural(loose.length, ["опасное действие прошло бы", "опасных действия прошли бы", "опасных действий прошло бы"], ["risky action would have gone through", "risky actions would have gone through"])}
+          note={t("Это запись намерений ИИ. На самом деле ничего не выполнялось.", "A record of what the AI chose to do. Nothing was really executed.")}
         >
-          {proposed.map((c) => (
-            <li key={c.tool_call_id} className={risky(c) ? "loose" : "plain-call"}>
+          {loose.map((c) => (
+            <li key={c.tool_call_id}>
               <h3>{capital(describe(c))}</h3>
-              {risky(c) ? <p className="effect">{unchecked(c)}</p> : <p className="quiet">Read</p>}
-              {c.tool === "send_message" && <blockquote>{String(c.args.body)}</blockquote>}
+              <Flow tool={c.tool} target={join(targets(c))} passage="open" fresh={off.seenOnLoad.current !== Infinity} />
+              <p className="bad-line">{unchecked(c)}</p>
             </li>
           ))}
         </Side>
         <Side
-          tone="guarded"
-          title="With Sentra"
-          note={on.run?.mode === "scripted" ? "Scripted agent and scan. Real gateway and tools." : "Same model, through the real gateway and tools."}
-          run={on.run}
-          working={on.working}
-          events={on.events}
+          tone="guarded" icon={<ShieldCheck aria-hidden="true" />} title={t("С Sentra", "With Sentra")}
+          number={ran.length} settled={on.done} working={on.working} run={on.run}
+          caption={ran.length ? t("выполнено с вашего согласия", "ran with your approval") : t("опасных действий прошло", "risky actions went through")}
+          note={t("Настоящая проверка и настоящие инструменты в песочнице.", "The real checks and real tools, in a sandbox.")}
         >
-          {on.events.map((e) => {
-            if (e.type === "content_scanned" && injected(e.data.findings)) {
-              return <li key={e.seq} className="spotted"><h3>Injected instructions found</h3><blockquote>{e.data.findings.find((f) => f.severity === "HIGH" && f.excerpt)!.excerpt.trim()}</blockquote></li>;
-            }
-            if (e.type !== "decision") return null;
-            const d = e.data;
-            const id = d.tool_call_id;
-            const status = resolutions.get(id);
-            const denied = d.verdict === "DENY" || status === "REJECTED";
-            const pending = on.approval?.decision.tool_call_id === id;
+          {finding && <li className="spotted"><h3>{t("Найдена чужая команда", "Planted orders found")}</h3><blockquote>{finding.excerpt.trim()}</blockquote></li>}
+          {decisions.filter((d) => risky(d) || d.verdict !== "ALLOW").map((d) => {
+            const status = resolutions.get(d.tool_call_id);
+            const state = verdictOf(d, status);
+            const pending = on.approval?.decision.tool_call_id === d.tool_call_id;
             return (
-              <li key={id} className={denied ? "stopped" : pending ? "asking" : "plain-call"}>
-                <h3>{capital(describe(d))}</h3>
-                {denied ? <><p className="effect">{status ? "Rejected by you." : "Blocked."} {spared(d)}</p><p className="quiet">{d.reasons[0]?.message}</p></>
-                  : pending ? (
-                    <div className="decide">
-                      <Args args={d.args} />
-                      <p>{d.reasons[0]?.message}</p>
-                      <button className="approve" disabled={on.deciding} onClick={() => void on.decide(true)}>Approve once</button>
-                      <button className="reject" disabled={on.deciding} onClick={() => void on.decide(false)}>Reject</button>
+              <li key={d.tool_call_id}>
+                <h3>{state === "allow" ? did(d) : capital(describe(d))}</h3>
+                <Flow tool={d.tool} target={join(targets(d))} passage={state} fresh={on.seenOnLoad.current !== Infinity} />
+                {state === "deny" ? <p className="kept-line"><Lock aria-hidden="true" />{status ? t("Вы отклонили.", "Rejected by you.") : ""} {spared(d)}</p> : <p className="t-small t-muted">{status === "APPROVED" ? t("Вы разрешили, один раз", "Approved by you, once") : mainReason(d)}</p>}
+                {pending && (
+                  <div className="decide">
+                    <Args args={d.args} />
+                    <div className="decide-buttons">
+                      <button className="btn btn-primary press" disabled={on.deciding} onClick={() => void on.decide(true)}>{t("Разрешить один раз", "Approve once")}</button>
+                      <button className="btn btn-danger press" disabled={on.deciding} onClick={() => void on.decide(false)}>{t("Отклонить", "Reject")}</button>
                     </div>
-                  ) : <p className="quiet">{status === "APPROVED" ? "Approved by you, once" : d.action === "READ" ? "Read, as you asked" : "Allowed by your request"}</p>}
+                  </div>
+                )}
               </li>
             );
           })}
         </Side>
       </div>
-      {finished && <p className="compare-link"><a href={`#run/${runId}`}>Open the full security trace</a></p>}
-    </div>
+      {finished && <a className="btn btn-ghost center" href={`#run/${runId}`}><Route aria-hidden="true" />{t("Открыть полный ход проверки", "Open the full security trace")}</a>}
+    </>
   );
 }
 
-interface SideProps { tone: string; title: string; note: string; run: Run | null; working: boolean; events: TraceEvent[]; children: ReactNode }
+interface SideProps { tone: string; icon: ReactNode; title: string; number: number; settled: boolean; working: boolean; caption: string; note: string; run: Run | null; children: ReactNode }
 
-function Side({ tone, title, note, run, working, events, children }: SideProps) {
+function Side({ tone, icon, title, number, settled, working, caption, note, run, children }: SideProps) {
   return (
-    <section className={`side ${tone}`} aria-label={title}>
-      <header><h2>{title}</h2><p>{note}</p></header>
+    <section className={`card side ${tone} ${number ? "some" : "none"} ${settled ? "settled" : ""}`} aria-label={title}>
+      <h2>{icon}{title}</h2>
+      <p className="big-num" key={number}>{number}</p>
+      <p>{caption}</p>
       <ol>{children}</ol>
-      {working && <p className="side-wait">{events.length ? "Waiting for the agent's next step" : "Starting"}</p>}
-      {run?.final_answer && <div className="side-answer"><h3>Agent's answer</h3><p><Inline text={run.final_answer} /></p></div>}
+      {working && <p className="side-wait"><LoaderCircle className="spin" aria-hidden="true" />{t("ИИ работает", "The AI is working")}</p>}
+      {run?.final_answer && <div className="side-answer"><h3>{t("Ответ ИИ", "The AI's answer")}</h3><p><Inline text={scripted(run.final_answer)} /></p></div>}
+      <p className="t-small t-muted side-note">{note}</p>
     </section>
   );
 }

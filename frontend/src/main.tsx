@@ -1,4 +1,4 @@
-import "@fontsource-variable/instrument-sans/wdth.css";
+import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
