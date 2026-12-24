@@ -15,7 +15,7 @@ Open <http://127.0.0.1:8080>. The three built-in scenarios work right away as sc
 For the real agent, and for any task or document of your own, configure a model first:
 
 ```sh
-cp .env.example .env   # set LLM_API_KEY; the defaults use Gemini
+cp .env.example .env   # set LLM_API_KEY; the defaults use Gemini Flash-Lite models
 docker compose up -d
 ```
 
@@ -59,6 +59,7 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pytes
 - The guard model can miss an injection or flag harmless text.
 - The gateway controls actions, not the truth of the answer: a document can still mislead a summary.
 - The backend container has ordinary outbound network access so it can reach the LLM provider. Document text is sent to that provider.
+- On Gemini's free tier, runs take about 10 to 35 seconds, sometimes longer when the provider stalls, and requests per minute are limited. Start one run at a time. The two Flash-Lite models have separate quotas and stand in for each other on retries.
 - There is no login. The console listens on localhost only.
 
 ## AI tools used
