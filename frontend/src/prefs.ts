@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 export type Lang = "ru" | "en";
 export type Theme = "light" | "dark" | "system";
-interface Prefs { lang: Lang; theme: Theme; present: boolean }
+interface Prefs { lang: Lang; theme: Theme; present: boolean; toured: boolean }
 
 const KEY = "sentra-prefs";
 const system = window.matchMedia("(prefers-color-scheme: dark)");
@@ -15,6 +15,7 @@ const load = (): Prefs => {
     lang: saved.lang === "en" ? "en" : "ru",
     theme: saved.theme === "light" || saved.theme === "dark" ? saved.theme : "system",
     present: saved.present === true,
+    toured: saved.toured === true,
   };
 };
 let prefs = load();
