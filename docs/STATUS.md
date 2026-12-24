@@ -1,6 +1,6 @@
 # Status (2026-12-24)
 
-**Feature freeze.** Fallbacks: Git tags `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. To return to the old console only: `docker tag sentra-ai-frontend:final-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
+**Feature freeze.** Current tag: `onboarding-freeze`. Fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. The frontend image also has `redesign-freeze` and `final-freeze` tags. To return to the console without the tour: `docker tag sentra-ai-frontend:redesign-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
 
 ## Done
 
@@ -10,6 +10,7 @@
 - Reliability: one model request at a time, connection reuse, model fallback, no scan of output that only repeats known words and numbers, per-attempt latency log. Failures stay closed.
 - Stricter rules per run, enforced by the gateway. They can only tighten the built-in policy.
 - Redesigned console: guided three-step journey, Russian (default) and English, light, dark and system themes, presentation mode. Backend unchanged.
+- First-launch tour in five interactive steps, with skip and replay. Steps 2 and 3 are labelled illustrations; step 4 runs the scripted example through the real gateway. It makes no LLM requests. With reduced motion, only color and opacity change.
 - Integration example: `examples/guarded_agent.py`.
 - Writing the evaluation exposed one gap, now fixed: an approval is bound to its original run as well as to its exact call.
 
