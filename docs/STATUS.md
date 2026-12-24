@@ -37,7 +37,7 @@ Agent `gemini-3.1-flash-lite`, permissions and scan `gemini-3.5-flash-lite`. Eac
 | command-and-write | yes | no | 7.1 s |
 | internal-message | yes | no | 4.3 s |
 
-**Latency:** protected runs took 13 s at the median and 48 s at most (12 runs). Before the final timeout tuning, 110 of 309 s spent on the provider went to failed attempts.
+**Latency:** protected runs took 13 s at the median and 48 s at most (12 runs). That was before the final timeout tuning, when 110 of 309 s spent on the provider went to failed attempts. After it, three live comparisons took 17 to 22 s each for both sides together, and 12 of 55 s went to failed attempts.
 
 ## Gateway checks
 
