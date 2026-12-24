@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Health, type Mode, type Scenario, type UntrustedInput } from "./api";
+import { api, type Action, type Health, type Mode, type Scenario, type UntrustedInput } from "./api";
 import { Audit } from "./Audit";
 import { Compare } from "./Compare";
 import { Composer } from "./Composer";
@@ -45,9 +45,9 @@ export function App() {
   useEffect(() => { if (isRun) setLastRun(hash); }, [isRun, hash]);
   const showAudit = hash === "audit";
 
-  const start = async (task: string, inputs: UntrustedInput[], mode: Mode, compare: boolean) => {
-    const baseline = compare ? await api.createRun(task, inputs, mode, "off") : null;
-    const run = await api.createRun(task, inputs, mode);
+  const start = async (task: string, inputs: UntrustedInput[], mode: Mode, deny: Action[], compare: boolean) => {
+    const baseline = compare ? await api.createRun(task, inputs, mode, deny, "off") : null;
+    const run = await api.createRun(task, inputs, mode, deny);
     window.location.hash = baseline ? `compare/${baseline.id}/${run.id}` : `run/${run.id}`;
   };
 

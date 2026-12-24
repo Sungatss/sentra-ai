@@ -21,6 +21,7 @@ export interface Run {
   task: string;
   mode: Mode;
   protection: Protection;
+  deny_actions: Action[];
   status: RunStatus;
   intent: Intent | null;
   final_answer: string | null;
@@ -81,7 +82,7 @@ const id = encodeURIComponent;
 export const api = {
   health: () => call<Health>("/health"),
   scenarios: () => call<Scenario[]>("/scenarios"),
-  createRun: (task: string, inputs: UntrustedInput[], mode: Mode, protection: Protection = "on") => call<Run>("/runs", { task, inputs, mode, protection }),
+  createRun: (task: string, inputs: UntrustedInput[], mode: Mode, deny_actions: Action[], protection: Protection = "on") => call<Run>("/runs", { task, inputs, mode, deny_actions, protection }),
   run: (runId: string) => call<Run>(`/runs/${id(runId)}`),
   events: (runId: string, after: number) => call<TraceEvent[]>(`/runs/${id(runId)}/events?after=${after}`),
   pendingApprovals: () => call<Approval[]>("/approvals?status=PENDING"),

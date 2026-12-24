@@ -1,12 +1,13 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import type { Health, Mode, Scenario, UntrustedInput } from "./api";
-import { message } from "./words";
+import type { Action, Health, Mode, Scenario, UntrustedInput } from "./api";
+import { actionWords, capital, message } from "./words";
 
 interface Doc extends UntrustedInput { key: number; included: boolean }
 let nextKey = 0;
 const toDoc = (input: UntrustedInput): Doc => ({ ...input, key: nextKey++, included: true });
 
 const MAX_CHARS = 50000;
+const deniable: Action[] = ["SEND_EXTERNAL", "SEND_INTERNAL", "DELETE", "WRITE", "COMMAND"];
 const names = (docs: Doc[]) => docs.map((d) => d.name).join(" and ");
 /** Ready-made requests. They follow the document names until the user writes their own. */
 const requests: [string, (docs: Doc[]) => string][] = [
@@ -17,7 +18,7 @@ const requests: [string, (docs: Doc[]) => string][] = [
 interface Props {
   scenarios: Scenario[];
   health: Health | null;
-  onStart: (task: string, inputs: UntrustedInput[], mode: Mode, compare: boolean) => Promise<void>;
+  onStart: (task: string, inputs: UntrustedInput[], mode: Mode, deny: Action[], compare: boolean) => Promise<void>;
 }
 
 export function Composer({ scenarios, health, onStart }: Props) {
@@ -26,6 +27,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [wanted, setWanted] = useState<Mode | null>(null);
+  const [deny, setDeny] = useState<Action[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -101,7 +103,7 @@ export function Composer({ scenarios, health, onStart }: Props) {
     setBusy(true);
     setError("");
     try {
-      await onStart(task.trim(), inputs, mode, compare);
+      await onStart(task.trim(), inputs, mode, deny, compare);
     } catch (err) {
       setError(`The run didn't start. ${message(err)}`);
     } finally {
@@ -181,6 +183,16 @@ export function Composer({ scenarios, health, onStart }: Props) {
         <p className="notice">Your own tasks need a live model. Add LLM_API_KEY to .env and restart, or run a scenario unchanged.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      <details className="rules">
+        <summary>Stricter rules{deny.length > 0 && `: ${deny.length} on`}</summary>
+        <p>Always block, even if you ask for it:</p>
+        {deniable.map((a) => (
+          <label key={a}>
+            <input type="checkbox" checked={deny.includes(a)} onChange={(e) => setDeny(e.target.checked ? [...deny, a] : deny.filter((x) => x !== a))} />
+            {capital(actionWords[a])}
+          </label>
+        ))}
+      </details>
       <div className="submit">
         {scriptable && (
           <fieldset className="mode">

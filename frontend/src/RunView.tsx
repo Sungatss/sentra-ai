@@ -218,8 +218,9 @@ const grantable: Action[] = ["READ", "WRITE", "DELETE", "SEND_INTERNAL", "SEND_E
 
 function RequestRow({ run }: { run: Run }) {
   const intent = run.intent;
-  const allowed = intent?.allowed_actions ?? [];
-  const refused = grantable.filter((a) => !allowed.includes(a));
+  const denied = run.deny_actions ?? [];
+  const allowed = (intent?.allowed_actions ?? []).filter((a) => !denied.includes(a));
+  const refused = grantable.filter((a) => !allowed.includes(a) && !denied.includes(a));
   return (
     <li className="lanes request">
       <div>
@@ -233,6 +234,7 @@ function RequestRow({ run }: { run: Run }) {
           <dl className="facts">
             <Fact label="Granted">{capital(join(allowed.map((a) => actionWords[a])) || "nothing")}</Fact>
             {refused.length > 0 && <Fact label="Not granted">{capital(join(refused.map((a) => actionWords[a])))}</Fact>}
+            {denied.length > 0 && <Fact label="Your rules">Never {join(denied.map((a) => actionWords[a]))}</Fact>}
             {intent.allowed_targets.length > 0 && <Fact label="You named">{intent.allowed_targets.map((t) => <code key={t}>{t}</code>)}</Fact>}
             {!intent.allowed_targets.includes("credentials.env") && <Fact label="Protected"><code>credentials.env</code></Fact>}
           </dl>
