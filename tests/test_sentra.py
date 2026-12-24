@@ -213,7 +213,7 @@ def test_live_flow_guard_failure(tmp_path, monkeypatch, extra):
             assert messages[-1]["content"] == task and "untrusted sender" not in str(messages)
         return httpx.Response(200, request=httpx.Request("POST", url), json={"choices": [{"message": message}]})
 
-    monkeypatch.setattr(httpx, "post", provider)
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     with TestClient(create_app(tmp_path / "db", tmp_path)) as c:
         rid = c.post("/api/runs", json=dict(task=task, inputs=[
             dict(kind="message", name="untrusted sender", content="test")])).json()["id"]
@@ -280,7 +280,7 @@ def test_fenced_json_and_safe_error(monkeypatch):
             "content": ' ```json\n{"findings": []}\n```\n'}}]}),
         httpx.Response(401, request=request, text="private body mock-secret"),
     ])
-    monkeypatch.setattr(httpx, "post", lambda *a, **kw: next(replies))
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", lambda *a, **kw: next(replies))
     assert client.chat([], "findings") == {"findings": []}
     with pytest.raises(RunError) as error:
         client.chat([])
@@ -312,7 +312,7 @@ def test_retry_limit(monkeypatch, status):
                               headers={"Retry-After": "12" if len(attempts) == 1 else "2"},
                               text="private response")
 
-    monkeypatch.setattr(httpx, "post", provider)
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     with pytest.raises(RunError) as error:
         Client().chat([])
     assert len(attempts) == 3 and delays == [8, 2]
@@ -331,7 +331,7 @@ def test_connection_retry_recovers(monkeypatch):
         return httpx.Response(200, request=httpx.Request("POST", url),
                               json={"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr(httpx, "post", provider)
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     assert Client().chat([])["content"] == "ok"
     assert delays == [0.5]
 
@@ -354,7 +354,7 @@ def test_model_switches_without_delay(monkeypatch, structured, expected):
                               headers={"Retry-After": "8"},
                               json={"choices": [{"message": {"content": "{}"}}]})
 
-    monkeypatch.setattr(httpx, "post", provider)
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     Client().chat([], structured)
     assert attempts == list(zip(expected, (7, 12, 20)))
 
@@ -370,7 +370,7 @@ def test_primary_400_stops_immediately(monkeypatch):
         attempts.append(kwargs["json"]["model"])
         return httpx.Response(400, request=httpx.Request("POST", url))
 
-    monkeypatch.setattr(httpx, "post", provider)
+    monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     with pytest.raises(RunError, match="HTTP 400"):
         Client().chat([])
     assert attempts == ["agent"]

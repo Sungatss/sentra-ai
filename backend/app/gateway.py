@@ -118,7 +118,7 @@ class Gateway:
             if verdict == "DENY" or verdict != decision["verdict"]:
                 return False, "Denied by gateway"
             if verdict == "REQUIRE_APPROVAL":
-                if not self.db.consume(approval, decision["tool_call_id"], digest(tool, args)):
+                if not self.db.consume(self.root.name, approval, decision["tool_call_id"], digest(tool, args)):
                     return False, "Invalid or already used approval"
             return self._invoke(tool, args)
         except Exception:

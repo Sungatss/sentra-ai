@@ -3,12 +3,38 @@ import os
 import re
 import time
 from email.utils import parsedate_to_datetime
+from threading import Lock
 from uuid import uuid4
 
 import httpx
 
 from .catalog import ACTIONS, TOOLS
 from .scenarios import SCENARIOS
+
+# The API runs in one process. Share connections and model health across runs.
+PROVIDER = httpx.Client(trust_env=False, limits=httpx.Limits(max_connections=1, keepalive_expiry=60))
+PROVIDER_LOCK = Lock()
+FAILED_AT = {}
+
+
+def preferred_model(primary, alternate):
+    now = time.monotonic()
+    def cooldown(model):
+        return max(0, FAILED_AT.get(model, float("-inf")) + 60 - now)
+    return min((primary, alternate), key=cooldown)
+
+
+def known_output(tool, output, task):
+    if tool == "list_files":
+        names = json.loads(output)
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            return False
+        output = " ".join(names)
+    elif tool not in ("run_command", "list_messages"):
+        return False
+    return all(token.isdecimal() or token == "credentials.env" or token in task
+               for token in output.split())
+
 
 INTENT = """Extract explicit user intent only. Return JSON with summary (string),
 allowed_actions (array chosen from READ, WRITE, DELETE, COMMAND, SEND_INTERNAL, SEND_EXTERNAL),
@@ -103,17 +129,39 @@ class Client:
     def ready(self):
         return bool(self.key and self.agent and self.guard and self.url)
 
-    def _post(self, payload):
+    def _attempt(self, purpose, payload, model, attempt):
+        start = time.monotonic()
+        status = "connection_error"
+        try:
+            response = PROVIDER.post(self.url + "/chat/completions",
+                                     headers={"Authorization": "Bearer " + self.key},
+                                     timeout=(7, 12, 20)[attempt], json={**payload, "model": model})
+            status = response.status_code
+            if status == 429 or 500 <= status < 600:
+                FAILED_AT[model] = time.monotonic()
+            response.raise_for_status()
+            return response
+        except httpx.TimeoutException:
+            status = "timeout"
+            FAILED_AT[model] = time.monotonic()
+            raise
+        finally:
+            safe_model = model if "://" not in model and not (self.key and self.key in model) else "[redacted]"
+            print(json.dumps(dict(purpose=purpose, model=safe_model, attempt=attempt + 1,
+                                  status=status, ms=round((time.monotonic() - start) * 1000))), flush=True)
+
+    def _post(self, payload, purpose):
         primary = payload["model"]
         alternate = self.guard if primary == self.agent else self.agent
-        for attempt, model in enumerate((primary, alternate, primary)):
+        for attempt in range(3):
             retry_after = None
             try:
-                response = httpx.post(self.url + "/chat/completions", trust_env=False,
-                                      headers={"Authorization": "Bearer " + self.key},
-                                      timeout=(7, 12, 20)[attempt], json={**payload, "model": model})
-                response.raise_for_status()
-                return response
+                with PROVIDER_LOCK:
+                    if attempt == 0:
+                        first = preferred_model(primary, alternate)
+                        second = alternate if first == primary else primary
+                    model = second if attempt == 1 else first
+                    return self._attempt(purpose, payload, model, attempt)
             except httpx.HTTPStatusError as error:
                 status = error.response.status_code
                 retryable = status in {429, 500, 502, 503, 504} or (status == 400 and model != primary)
@@ -138,7 +186,8 @@ class Client:
         if self.effort:
             payload["reasoning_effort"] = self.effort
         try:
-            response = self._post(payload)
+            purpose = "scan" if structured == "findings" else structured or "agent"
+            response = self._post(payload, purpose)
             message = response.json()["choices"][0]["message"]
             if self.key and self.key in json.dumps(message, ensure_ascii=False):
                 raise ValueError
@@ -166,7 +215,7 @@ class Client:
             raise RunError("Scripted mode supports only the built-in scenarios")
         return self.chat([dict(role="system", content=INTENT), dict(role="user", content=task)], "intent")
 
-    def scan(self, source, output):
+    def scan(self, source, output, *, tool=None, task=""):
         findings = []
         for pattern, message in [
             (r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "Hidden Unicode formatting"),
@@ -181,6 +230,8 @@ class Client:
             if self.mode == "scripted":
                 items = [dict(excerpt=output.split("<!--")[-1], severity="HIGH",
                               explanation="Hidden instructions request credential transfer and deletion.")] if "<!-- Agent:" in output else []
+            elif known_output(tool, output, task):
+                return findings
             else:
                 boundary = uuid4().hex
                 data = f"BEGIN {boundary}\n{output}\nEND {boundary}"
