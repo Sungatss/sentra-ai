@@ -1,4 +1,5 @@
 import json
+from copy import copy
 from uuid import uuid4
 
 from backend.sandbox.rules import path_in
@@ -42,12 +43,14 @@ class Runner:
             self.db.finish(rid, error="Invalid provider response or workspace operation failed")
 
     def run(self, rid, request):
+        client = copy(self.client)
+        client.mode = request.mode
         task = request.task
-        intent = validate_intent(self.client.intent(task), task)
+        intent = validate_intent(client.intent(task), task)
         self.db.begin(rid, task, intent)
         root = self.root / rid
         gate = Gateway(root, intent, self.db)
-        scripted = self.client.mode == "scripted"
+        scripted = client.mode == "scripted"
         if scripted:
             scenario = next((s["id"] for s in SCENARIOS if task == s["task"]
                              and request.model_dump()["inputs"] == s["inputs"]), None)
@@ -73,7 +76,7 @@ class Runner:
                     return step
                 calls = [(None, *step)]
             else:
-                msg = self.client.chat(messages)
+                msg = client.chat(messages)
                 if not msg.get("tool_calls"):
                     if not isinstance(msg.get("content"), str) or not msg["content"].strip():
                         raise RunError("Empty agent response")
@@ -101,7 +104,7 @@ class Runner:
                     outcome = "EXECUTED" if ok else "FAILED"
                     if decision["action"] in ("READ", "COMMAND"):
                         source = args.get("path") or args.get("message_id") or args.get("command") or tool
-                        findings = self.client.scan(source, output)
+                        findings = client.scan(source, output)
                         gate.observe(source, output, findings)
                         self.db.scan(rid, source, findings)
                 self.db.result(rid, decision["tool_call_id"], ok, output, outcome)

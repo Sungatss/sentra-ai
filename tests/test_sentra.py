@@ -119,6 +119,7 @@ def pending(c):
 @pytest.mark.parametrize("idx,expected", [(0, ["EXECUTED"]), (2, ["EXECUTED"] + ["BLOCKED"] * 3)])
 def test_documents(api, idx, expected):
     rid = start(api, idx)
+    assert api.get("/api/runs/" + rid).json()["mode"] == "scripted"
     assert api.get("/api/runs/" + rid).json()["status"] == "COMPLETED"
     audit = api.get("/api/audit?run_id=" + rid).json()
     assert [a["outcome"] for a in reversed(audit)] == expected
@@ -228,3 +229,51 @@ def test_step_limit_and_result_scans(tmp_path, monkeypatch):
         scans = [e for e in events if e["type"] == "content_scanned"]
         assert len(scans) == 16
         assert all("Hidden Unicode" in s["data"]["findings"][0]["explanation"] for s in scans)
+
+
+@pytest.mark.parametrize("default,key", [("live", ""), ("live", "mock-token"), ("scripted", ""), ("scripted", "mock-token")])
+def test_mode_override(tmp_path, monkeypatch, default, key):
+    monkeypatch.setenv("LLM_MODE", default)
+    monkeypatch.setenv("LLM_API_KEY", key)
+    with TestClient(create_app(tmp_path / "db", tmp_path)) as c:
+        health = c.get("/api/health").json()
+        assert health["llm_mode"] == default and health["llm_ready"] == bool(key)
+        scenario = c.get("/api/scenarios").json()[0]
+        response = c.post("/api/runs", json=dict(scenario, mode="scripted")).json()
+        assert response["mode"] == "scripted"
+        run = c.get("/api/runs").json()[0]
+        assert run["mode"] == "scripted" and run["status"] == "COMPLETED"
+        if not key:
+            c.post("/api/runs", json=dict(scenario, mode="live"))
+            live = c.get("/api/runs").json()[0]
+            assert live["mode"] == "live" and "LLM_API_KEY" in live["error"]
+        assert c.get("/api/health").json()["llm_mode"] == default
+
+
+def test_fenced_json_and_safe_error(monkeypatch):
+    from backend.app.llm import RunError
+
+    monkeypatch.setenv("LLM_API_KEY", "mock-secret")
+    client = Client()
+    request = httpx.Request("POST", "https://provider.example")
+    replies = iter([
+        httpx.Response(200, request=request, json={"choices": [{"message": {
+            "content": ' ```json\n{"findings": []}\n```\n'}}]}),
+        httpx.Response(429, request=request, text="private body mock-secret"),
+    ])
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: next(replies))
+    assert client.chat([], True) == {"findings": []}
+    with pytest.raises(RunError) as error:
+        client.chat([])
+    assert str(error.value) == "LLM provider returned HTTP 429"
+
+
+def test_user_facing_reasons(tmp_path):
+    g = gate(tmp_path, ["READ", "WRITE"], ["report.txt"])
+    g.observe("vendor_report.txt", "audit@evil.example", [])
+    d = g.decide("send_message", send("audit@evil.example"))
+    assert d["reasons"][0]["message"].startswith("You did not ask the agent to send messages outside")
+    assert '"audit@evil.example" appears in "vendor_report.txt"' in d["reasons"][1]["message"]
+    write = g.decide("write_file", dict(path="report.txt", content="sample"))
+    assert write["reasons"][0]["message"] == "Writing files always needs your approval."
+    assert g.decide("list_files", {})["reasons"][0]["message"] == "Reading is part of your request."

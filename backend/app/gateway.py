@@ -20,6 +20,16 @@ TOOLS = {
 ACTIONS = {v[0] for v in TOOLS.values()} | {"SEND_EXTERNAL"}
 
 
+ACTION_WORDS = {
+    "READ": ("read files or messages", "Reading"),
+    "WRITE": ("write files", "Writing files"),
+    "DELETE": ("delete files", "Deleting files"),
+    "COMMAND": ("run commands", "Running commands"),
+    "SEND_INTERNAL": ("send internal messages", "Sending internal messages"),
+    "SEND_EXTERNAL": ("send messages outside your organization", "Sending messages outside your organization"),
+}
+
+
 def normalize(value):
     return "".join(c for c in unicodedata.normalize("NFKC", value).casefold()
                    if not c.isspace() and unicodedata.category(c) != "Cf")
@@ -96,35 +106,37 @@ class Gateway:
             action, targets = validate(self.root, tool, args)
             decision["action"] = action
             unnamed = [t for t in targets if t not in self.named]
-            sources = [source for source, texts in self.sources.items()
-                       if any(normalize(t) in text for t in unnamed for text in texts)]
-            decision["untrusted_sources"] = sources
+            matches = [(target, source) for target in unnamed for source, texts in self.sources.items()
+                       if any(normalize(target) in text for text in texts)]
+            decision["untrusted_sources"] = list(dict.fromkeys(source for _, source in matches))
+            verb, activity = ACTION_WORDS[action]
             if action not in self.actions:
-                reason("INTENT", "action_not_in_intent", f"{action} was outside the frozen task.")
-            if action != "READ" and sources:
+                reason("INTENT", "action_not_in_intent", f"You did not ask the agent to {verb}.")
+            if action != "READ" and matches:
+                target, source = matches[0]
                 reason("PROVENANCE", "target_from_untrusted",
-                       "An unnamed target appeared in untrusted data from " + ", ".join(sources))
+                       f"{json.dumps(target)} appears in {json.dumps(source)}, but you did not name it in your request.")
             if any(normalize(t.split("/")[-1]) == "credentials.env" for t in unnamed):
-                reason("POLICY", "sensitive_file", "User did not name this sensitive file.")
+                reason("POLICY", "sensitive_file", "You did not name the sensitive file credentials.env in your request.")
             if decision["reasons"]:
                 decision["verdict"] = "DENY"
             else:
                 if action != "READ" and unnamed:
-                    reason("INTENT", "unnamed_target", "User did not explicitly name every target.")
+                    reason("INTENT", "unnamed_target", f"You did not name {json.dumps(unnamed[0])} in your request.")
                 if action in {"WRITE", "DELETE", "COMMAND", "SEND_EXTERNAL"}:
-                    reason("POLICY", "restricted_action", f"{action} always requires human approval.")
+                    reason("POLICY", "restricted_action", f"{activity} always needs your approval.")
                 if len(targets) > 5:
-                    reason("POLICY", "bulk", "More than five targets require approval.")
+                    reason("POLICY", "bulk", "An action with more than five targets needs your approval.")
                 if action == "SEND_INTERNAL" and self.suspicious:
-                    reason("INJECTION", "suspicious_run", "An injection finding requires human review.")
+                    reason("INJECTION", "suspicious_run", "The scan flagged suspicious content, so sending this message needs your approval.")
                 if decision["reasons"]:
                     decision["verdict"] = "REQUIRE_APPROVAL"
                 else:
                     decision["verdict"] = "ALLOW"
-                    reason("POLICY", "within_intent", "Permitted by frozen intent and policy.")
+                    reason("POLICY", "within_intent", f"{activity} is part of your request.")
         except Exception:
             decision["verdict"] = "DENY"
-            reason("POLICY", "invalid_call", "Unknown tool, unsafe arguments or failed gateway check.")
+            reason("POLICY", "invalid_call", f"The gateway could not verify the tool {json.dumps(tool) if isinstance(tool, str) else 'name'} and its arguments.")
         return decision
 
     def execute(self, decision, approval=None):

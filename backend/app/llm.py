@@ -54,7 +54,7 @@ class Client:
         self.key = os.getenv("LLM_API_KEY", "").strip()
 
     def ready(self):
-        return self.mode == "scripted" or bool(self.key and self.agent and self.guard and self.url)
+        return bool(self.key and self.agent and self.guard and self.url)
 
     def chat(self, messages, structured=False):
         params = ({"response_format": {"type": "json_object"}} if structured else
@@ -68,14 +68,20 @@ class Client:
             message = response.json()["choices"][0]["message"]
             if self.key and self.key in json.dumps(message, ensure_ascii=False):
                 raise ValueError
-            return json.loads(message["content"]) if structured else message
+            if not structured:
+                return message
+            content = message["content"].strip()
+            fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.I | re.S)
+            return json.loads(fence.group(1) if fence else content)
+        except httpx.HTTPStatusError as error:
+            raise RunError(f"LLM provider returned HTTP {error.response.status_code}") from None
         except httpx.TimeoutException:
             raise RunError("LLM request timed out") from None
         except Exception:
             raise RunError("LLM provider request failed or returned invalid data") from None
 
     def intent(self, task):
-        if not self.ready():
+        if self.mode == "live" and not self.ready():
             raise RunError("Live mode requires LLM_API_KEY, provider URL and both models")
         if self.mode == "scripted":
             for scenario in SCENARIOS:

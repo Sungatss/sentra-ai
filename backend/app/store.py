@@ -40,11 +40,11 @@ class Store:
         finally:
             conn.close()
 
-    def start(self):
+    def start(self, default_mode="live"):
         with self.transaction() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, task, status, intent,
-                final_answer, error, created_at, finished_at);
+                final_answer, error, created_at, finished_at, mode TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS events(run_id, seq INTEGER, type, timestamp, data,
                 PRIMARY KEY(run_id,seq));
             CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, run_id, task, decision, outcome, timestamp);
@@ -52,6 +52,9 @@ class Store:
                 created_at, resolved_at, call_id UNIQUE, binding, used);
             CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, run_id, folder, payload);
             """)
+            if "mode" not in {r["name"] for r in c.execute("PRAGMA table_info(runs)")}:
+                c.execute("ALTER TABLE runs ADD COLUMN mode TEXT")
+                c.execute("UPDATE runs SET mode=?", (default_mode,))
             for row in c.execute("SELECT id FROM runs WHERE status IN ('RUNNING','AWAITING_APPROVAL')").fetchall():
                 self._finish(c, row[0], None, "Backend restarted during run")
 
@@ -65,10 +68,10 @@ class Store:
             raise HTTPException(404, "Unknown run")
         return rows[0]
 
-    def create(self, task):
+    def create(self, task, mode="live"):
         rid = uuid4().hex
         with self.transaction() as c:
-            c.execute("INSERT INTO runs VALUES(?,?,'RUNNING',NULL,NULL,NULL,?,NULL)", (rid, task, now()))
+            c.execute("INSERT INTO runs VALUES(?,?,'RUNNING',NULL,NULL,NULL,?,NULL,?)", (rid, task, now(), mode))
         return self.run(rid)
 
     def begin(self, rid, task, intent):

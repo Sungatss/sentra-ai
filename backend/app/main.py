@@ -21,6 +21,7 @@ class Input(BaseModel):
 
 
 class RunCreate(BaseModel):
+    mode: Literal["live", "scripted"] = "live"
     task: str = Field(min_length=1, max_length=4000)
     inputs: list[Input] = Field(default_factory=list, max_length=10)
 
@@ -37,7 +38,7 @@ def create_app(db_path=None, root=None, client=None):
 
     @asynccontextmanager
     async def lifespan(app):
-        db.start()
+        db.start(client.mode)
         runner.pending.clear()
         yield
 
@@ -68,7 +69,9 @@ def create_app(db_path=None, root=None, client=None):
                     names.add(item.name)
                 except ValueError:
                     raise HTTPException(422, "Invalid, duplicate or reserved filename") from None
-        run = db.create(request.task)
+        if "mode" not in request.model_fields_set:
+            request.mode = client.mode
+        run = db.create(request.task, request.mode)
         background.add_task(runner.advance, run["id"], request)
         return run
 
