@@ -40,6 +40,8 @@ def sandbox(request):
 
 
 def validate(root, tool, args):
+    if root.is_symlink() or not isinstance(args, dict):
+        raise ValueError
     action, fields = TOOLS[tool]
     if set(args) != set(fields):
         raise ValueError
@@ -84,12 +86,13 @@ class Gateway:
 
     def decide(self, tool, args):
         decision = dict(tool_call_id=uuid4().hex, tool=tool, args=args,
-                        action=TOOLS.get(tool, ("UNKNOWN",))[0], untrusted_sources=[], reasons=[])
+                        action="UNKNOWN", untrusted_sources=[], reasons=[])
 
         def reason(layer, code, message):
             decision["reasons"].append(dict(layer=layer, code=code, message=message))
 
         try:
+            decision["action"] = TOOLS[tool][0]
             action, targets = validate(self.root, tool, args)
             decision["action"] = action
             unnamed = [t for t in targets if t not in self.named]

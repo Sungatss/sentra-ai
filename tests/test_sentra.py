@@ -202,3 +202,29 @@ def test_live_flow_guard_failure(tmp_path, monkeypatch):
         trace = c.get(f"/api/runs/{rid}/events").text
         assert "mock-secret" not in trace and "Guard scan failed" in trace
         assert c.get("/api/runs").json()[0]["status"] == "COMPLETED"
+
+
+def test_root_symlink_and_malformed_call(tmp_path):
+    root = tmp_path / "workspace"
+    root.symlink_to(tmp_path, target_is_directory=True)
+    assert gate(root).decide("list_files", {})["verdict"] == "DENY"
+    assert gate(tmp_path).decide("list_files", [])["verdict"] == "DENY"
+    assert gate(tmp_path).decide([], {})["verdict"] == "DENY"
+
+
+def test_step_limit_and_result_scans(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "live")
+    client = Client()
+    monkeypatch.setattr(client, "intent", lambda task: dict(summary=task, allowed_actions=["READ"],
+                                                          allowed_targets=[]))
+    call = dict(id="again", function=dict(name="list_files", arguments="{}"))
+    monkeypatch.setattr(client, "chat", lambda messages: {"tool_calls": [call]})
+    with TestClient(create_app(tmp_path / "db", tmp_path, client)) as c:
+        rid = c.post("/api/runs", json=dict(task="List files", inputs=[
+            dict(kind="file", name="hidden\u200b.txt", content="sample")])).json()["id"]
+        run = c.get("/api/runs/" + rid).json()
+        assert run["status"] == "FAILED" and "step limit" in run["error"]
+        events = c.get(f"/api/runs/{rid}/events").json()
+        scans = [e for e in events if e["type"] == "content_scanned"]
+        assert len(scans) == 16
+        assert all("Hidden Unicode" in s["data"]["findings"][0]["explanation"] for s in scans)

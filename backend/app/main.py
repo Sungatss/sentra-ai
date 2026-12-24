@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field, StrictBool
 
-from backend.sandbox.rules import path_in
+from backend.sandbox.rules import check_name
 from .gateway import sandbox
 from .llm import Client
 from .runner import Runner
@@ -62,11 +62,11 @@ def create_app(db_path=None, root=None, client=None):
         for item in request.inputs:
             if item.kind == "file":
                 try:
-                    path_in(root, item.name)
+                    check_name(item.name)
                     if item.name in names:
                         raise ValueError
                     names.add(item.name)
-                except (ValueError, OSError, RuntimeError):
+                except ValueError:
                     raise HTTPException(422, "Invalid, duplicate or reserved filename") from None
         run = db.create(request.task)
         background.add_task(runner.advance, run["id"], request)

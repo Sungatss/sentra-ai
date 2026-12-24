@@ -11,11 +11,17 @@ OPTIONS = {
 }
 
 
-def path_in(root: Path, name: str):
+def check_name(name: str):
     if not name.strip() or "\x00" in name or "\\" in name or any(
         part in {"", ".", ".."} for part in name.split("/")
     ):
         raise ValueError("Invalid workspace path")
+
+
+def path_in(root: Path, name: str):
+    check_name(name)
+    if root.is_symlink():
+        raise ValueError("Symlink workspace")
     path = root
     for part in name.split("/"):
         path /= part
