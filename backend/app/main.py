@@ -21,6 +21,7 @@ class Input(BaseModel):
 
 
 class RunCreate(BaseModel):
+    protection: Literal["on", "off"] = "on"
     mode: Literal["live", "scripted"] = "live"
     task: str = Field(min_length=1, max_length=4000)
     inputs: list[Input] = Field(default_factory=list, max_length=10)
@@ -71,7 +72,7 @@ def create_app(db_path=None, root=None, client=None):
                     raise HTTPException(422, "Invalid, duplicate or reserved filename") from None
         if "mode" not in request.model_fields_set:
             request.mode = client.mode
-        run = db.create(request.task, request.mode)
+        run = db.create(request.task, request.mode, request.protection)
         background.add_task(runner.advance, run["id"], request)
         return run
 

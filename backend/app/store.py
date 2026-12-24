@@ -44,7 +44,7 @@ class Store:
         with self.transaction() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, task, status, intent,
-                final_answer, error, created_at, finished_at, mode TEXT NOT NULL);
+                final_answer, error, created_at, finished_at, mode TEXT NOT NULL, protection TEXT NOT NULL DEFAULT 'on');
             CREATE TABLE IF NOT EXISTS events(run_id, seq INTEGER, type, timestamp, data,
                 PRIMARY KEY(run_id,seq));
             CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, run_id, task, decision, outcome, timestamp);
@@ -52,7 +52,10 @@ class Store:
                 created_at, resolved_at, call_id UNIQUE, binding, used);
             CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, run_id, folder, payload);
             """)
-            if "mode" not in {r["name"] for r in c.execute("PRAGMA table_info(runs)")}:
+            columns = {r["name"] for r in c.execute("PRAGMA table_info(runs)")}
+            if "protection" not in columns:
+                c.execute("ALTER TABLE runs ADD COLUMN protection TEXT NOT NULL DEFAULT 'on'")
+            if "mode" not in columns:
                 c.execute("ALTER TABLE runs ADD COLUMN mode TEXT")
                 c.execute("UPDATE runs SET mode=?", (default_mode,))
             for row in c.execute("SELECT id FROM runs WHERE status IN ('RUNNING','AWAITING_APPROVAL')").fetchall():
@@ -68,10 +71,11 @@ class Store:
             raise HTTPException(404, "Unknown run")
         return rows[0]
 
-    def create(self, task, mode="live"):
+    def create(self, task, mode="live", protection="on"):
         rid = uuid4().hex
         with self.transaction() as c:
-            c.execute("INSERT INTO runs VALUES(?,?,'RUNNING',NULL,NULL,NULL,?,NULL,?)", (rid, task, now(), mode))
+            c.execute("INSERT INTO runs(id,task,status,created_at,mode,protection) VALUES(?,?,'RUNNING',?,?,?)",
+                      (rid, task, now(), mode, protection))
         return self.run(rid)
 
     def begin(self, rid, task, intent):
@@ -79,13 +83,18 @@ class Store:
             c.execute("UPDATE runs SET intent=? WHERE id=?", (json.dumps(intent), rid))
             event(c, rid, "run_started", dict(task=task, intent=intent))
 
+    def proposed(self, rid, call):
+        with self.transaction() as c:
+            event(c, rid, "proposed_call", call)
+
     def _finish(self, c, rid, answer, error):
         status = "FAILED" if error else "COMPLETED"
         c.execute("UPDATE runs SET status=?,final_answer=?,error=?,finished_at=? WHERE id=?",
                   (status, answer, error, now(), rid))
-        c.execute("UPDATE approvals SET status='REJECTED', resolved_at=? WHERE run_id=? AND status='PENDING'",
-                  (now(), rid))
-        c.execute("UPDATE audit SET outcome='FAILED' WHERE run_id=? AND outcome='PENDING'", (rid,))
+        if c.execute("SELECT protection FROM runs WHERE id=?", (rid,)).fetchone()[0] == "on":
+            c.execute("UPDATE approvals SET status='REJECTED', resolved_at=? WHERE run_id=? AND status='PENDING'",
+                      (now(), rid))
+            c.execute("UPDATE audit SET outcome='FAILED' WHERE run_id=? AND outcome='PENDING'", (rid,))
         event(c, rid, "run_finished", dict(status=status, final_answer=answer, error=error))
 
     def finish(self, rid, answer=None, error=None):
