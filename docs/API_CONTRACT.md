@@ -25,6 +25,7 @@ Shared between `backend/` and `frontend/`. Coordinate before changing it.
 
 - The UI polls the run and its events about once per second until `status` is `COMPLETED` or `FAILED`.
 - To start a demo, the UI copies a `Scenario`'s `task` and `inputs` into `RunCreate`. Jury scenarios use the same request.
+- A `scripted` run replays a fixed agent, intent and scan for an unmodified built-in scenario, without an LLM. In `malicious_document` that agent obeys the injected text. The gateway, approvals and sandbox are the real ones. The UI must label scripted runs.
 - `inputs` are untrusted. They are placed in the run's synthetic workspace (`file`) or inbox (`message`).
 - `REQUIRE_APPROVAL` creates an `Approval` and sets the run to `AWAITING_APPROVAL`. Approving executes that exact call once. Rejecting returns a refusal to the agent. Either way the run resumes.
 - `DENY` returns a refusal to the agent and the run continues, so a run with blocked calls can still be `COMPLETED`.
@@ -69,10 +70,10 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
       "type": "object",
       "required": ["llm_mode", "agent_model", "guard_model", "llm_ready", "sandbox_ready"],
       "properties": {
-        "llm_mode": { "enum": ["live", "scripted"], "description": "scripted must be labelled in the UI" },
+        "llm_mode": { "enum": ["live", "scripted"], "description": "Default mode for new runs" },
         "agent_model": { "type": "string" },
         "guard_model": { "type": "string" },
-        "llm_ready": { "type": "boolean", "description": "False when live mode has no key or model configured" },
+        "llm_ready": { "type": "boolean", "description": "True when live runs are possible, whatever the default mode" },
         "sandbox_ready": { "type": "boolean" }
       }
     },
@@ -100,7 +101,8 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
       "required": ["task"],
       "properties": {
         "task": { "type": "string", "minLength": 1, "maxLength": 4000 },
-        "inputs": { "type": "array", "maxItems": 10, "default": [], "items": { "$ref": "#/$defs/UntrustedInput" } }
+        "inputs": { "type": "array", "maxItems": 10, "default": [], "items": { "$ref": "#/$defs/UntrustedInput" } },
+        "mode": { "enum": ["live", "scripted"], "description": "Defaults to Health.llm_mode" }
       }
     },
     "Action": {
@@ -118,10 +120,11 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
     },
     "Run": {
       "type": "object",
-      "required": ["id", "task", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
+      "required": ["id", "task", "mode", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
       "properties": {
         "id": { "type": "string" },
         "task": { "type": "string" },
+        "mode": { "enum": ["live", "scripted"] },
         "status": { "enum": ["RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED"] },
         "intent": { "anyOf": [{ "$ref": "#/$defs/Intent" }, { "type": "null" }] },
         "final_answer": { "type": ["string", "null"] },
