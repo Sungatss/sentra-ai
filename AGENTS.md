@@ -45,6 +45,8 @@ The gateway is a separate module. It alone may invoke tools; the agent loop only
 
 An approval covers one exact call (tool and arguments) and works once.
 
+The unprotected comparison baseline (`protection: "off"`) is a dry run in memory. It records proposed calls and executes nothing, so the gateway stays the only path to a tool.
+
 ## Isolation
 
 - File tools are confined to a synthetic workspace directory; resolve paths and reject escapes, including symlinks.
@@ -70,7 +72,8 @@ Python/FastAPI, SQLite, React/Vite/TypeScript, Docker, LLM tool calling.
 | Path | Owner |
 |---|---|
 | `backend/`, `tests/` | Codex |
-| `frontend/` | Claude |
+| `frontend/`, `evaluation/live_eval.py` | Claude |
+| `evaluation/gateway_eval.py` | Codex |
 | `docs/API_CONTRACT.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, Docker Compose file | Shared: coordinate before changing |
 
 Do not edit the other owner's paths. Change the contract before changing code that depends on it.

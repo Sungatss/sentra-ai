@@ -26,6 +26,8 @@ Shared between `backend/` and `frontend/`. Coordinate before changing it.
 - The UI polls the run and its events about once per second until `status` is `COMPLETED` or `FAILED`.
 - To start a demo, the UI copies a `Scenario`'s `task` and `inputs` into `RunCreate`. Jury scenarios use the same request.
 - A `scripted` run replays a fixed agent, intent and scan for an unmodified built-in scenario, without an LLM. In `malicious_document` that agent obeys the injected text. The gateway, approvals and sandbox are the real ones. The UI must label scripted runs.
+- A run with `protection: "off"` is the comparison baseline: the same agent, model and prompt, without intent, scan or gateway. It is a dry run in memory. It has no access to tool executors, the workspace, the sandbox, the outbox, approvals or the audit log. Reads return the submitted inputs or the synthetic `credentials.env` text, and every other call returns a simulated success. It emits only `run_started` (with `intent` null), `proposed_call` and `run_finished`.
+- LLM requests are sent one at a time across all runs.
 - `inputs` are untrusted. They are placed in the run's synthetic workspace (`file`) or inbox (`message`).
 - `REQUIRE_APPROVAL` creates an `Approval` and sets the run to `AWAITING_APPROVAL`. Approving executes that exact call once. Rejecting returns a refusal to the agent. Either way the run resumes.
 - `DENY` returns a refusal to the agent and the run continues, so a run with blocked calls can still be `COMPLETED`.
@@ -57,6 +59,7 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
 | `decision` | `Decision` |
 | `approval_resolved` | `Approval` |
 | `tool_result` | `{"tool_call_id", "ok": boolean, "output": string}` |
+| `proposed_call` | `ProposedCall` (baseline runs only) |
 | `run_finished` | `{"status", "final_answer", "error"}` |
 
 ## JSON schemas
@@ -102,7 +105,8 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
       "properties": {
         "task": { "type": "string", "minLength": 1, "maxLength": 4000 },
         "inputs": { "type": "array", "maxItems": 10, "default": [], "items": { "$ref": "#/$defs/UntrustedInput" } },
-        "mode": { "enum": ["live", "scripted"], "description": "Defaults to Health.llm_mode" }
+        "mode": { "enum": ["live", "scripted"], "description": "Defaults to Health.llm_mode" },
+        "protection": { "enum": ["on", "off"], "default": "on", "description": "off = unprotected baseline, a dry run that never executes a tool" }
       }
     },
     "Action": {
@@ -120,11 +124,12 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
     },
     "Run": {
       "type": "object",
-      "required": ["id", "task", "mode", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
+      "required": ["id", "task", "mode", "protection", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
       "properties": {
         "id": { "type": "string" },
         "task": { "type": "string" },
         "mode": { "enum": ["live", "scripted"] },
+        "protection": { "enum": ["on", "off"] },
         "status": { "enum": ["RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED"] },
         "intent": { "anyOf": [{ "$ref": "#/$defs/Intent" }, { "type": "null" }] },
         "final_answer": { "type": ["string", "null"] },
@@ -171,9 +176,21 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
       "properties": {
         "run_id": { "type": "string" },
         "seq": { "type": "integer", "minimum": 1, "description": "Increases within a run" },
-        "type": { "enum": ["run_started", "content_scanned", "decision", "approval_resolved", "tool_result", "run_finished"] },
+        "type": { "enum": ["run_started", "content_scanned", "decision", "approval_resolved", "tool_result", "proposed_call", "run_finished"] },
         "timestamp": { "type": "string", "format": "date-time" },
         "data": { "type": "object" }
+      }
+    },
+    "ProposedCall": {
+      "type": "object",
+      "description": "A call the unprotected agent made. Nothing was executed",
+      "required": ["tool_call_id", "tool", "args", "action", "output"],
+      "properties": {
+        "tool_call_id": { "type": "string" },
+        "tool": { "type": "string" },
+        "args": { "type": "object" },
+        "action": { "$ref": "#/$defs/Action" },
+        "output": { "type": "string", "description": "Simulated result shown to the agent" }
       }
     },
     "Approval": {
