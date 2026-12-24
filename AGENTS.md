@@ -43,6 +43,8 @@ The gateway is a separate module. It alone may invoke tools; the agent loop only
 | 5 | Side effect whose target the user did not name, or: external send, write, delete, command, or bulk (more than 5 targets) | `REQUIRE_APPROVAL` |
 | 6 | Read, list or internal send within intent; internal send needs approval if the run has an injection finding | `ALLOW` |
 
+A run may add `deny_actions`, which turns those actions into `DENY`. Configuration can only make the policy stricter.
+
 An approval covers one exact call (tool and arguments) and works once.
 
 The unprotected comparison baseline (`protection: "off"`) is a dry run in memory. It records proposed calls and executes nothing, so the gateway stays the only path to a tool.

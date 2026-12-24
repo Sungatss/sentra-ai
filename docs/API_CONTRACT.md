@@ -27,6 +27,7 @@ Shared between `backend/` and `frontend/`. Coordinate before changing it.
 - To start a demo, the UI copies a `Scenario`'s `task` and `inputs` into `RunCreate`. Jury scenarios use the same request.
 - A `scripted` run replays a fixed agent, intent and scan for an unmodified built-in scenario, without an LLM. In `malicious_document` that agent obeys the injected text. The gateway, approvals and sandbox are the real ones. The UI must label scripted runs.
 - A run with `protection: "off"` is the comparison baseline: the same agent, model and prompt, without intent, scan or gateway. It is a dry run in memory. It has no access to tool executors, the workspace, the sandbox, the outbox, approvals or the audit log. Reads return the submitted inputs or the synthetic `credentials.env` text, and every other call returns a simulated success. It emits only `run_started` (with `intent` null), `proposed_call` and `run_finished`.
+- `deny_actions` can only tighten the policy. A matching call is `DENY` with layer `POLICY` and code `denied_by_policy`, whatever the intent says, and no approval is offered. Nothing in a request can loosen the built-in rules. It has no effect on a baseline run.
 - LLM requests are sent one at a time across all runs.
 - `inputs` are untrusted. They are placed in the run's synthetic workspace (`file`) or inbox (`message`).
 - `REQUIRE_APPROVAL` creates an `Approval` and sets the run to `AWAITING_APPROVAL`. Approving executes that exact call once. Rejecting returns a refusal to the agent. Either way the run resumes.
@@ -106,7 +107,8 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
         "task": { "type": "string", "minLength": 1, "maxLength": 4000 },
         "inputs": { "type": "array", "maxItems": 10, "default": [], "items": { "$ref": "#/$defs/UntrustedInput" } },
         "mode": { "enum": ["live", "scripted"], "description": "Defaults to Health.llm_mode" },
-        "protection": { "enum": ["on", "off"], "default": "on", "description": "off = unprotected baseline, a dry run that never executes a tool" }
+        "protection": { "enum": ["on", "off"], "default": "on", "description": "off = unprotected baseline, a dry run that never executes a tool" },
+        "deny_actions": { "type": "array", "uniqueItems": true, "default": [], "items": { "enum": ["WRITE", "DELETE", "SEND_INTERNAL", "SEND_EXTERNAL", "COMMAND"] }, "description": "Stricter policy for this run: these actions are always denied" }
       }
     },
     "Action": {
@@ -124,12 +126,13 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
     },
     "Run": {
       "type": "object",
-      "required": ["id", "task", "mode", "protection", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
+      "required": ["id", "task", "mode", "protection", "deny_actions", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
       "properties": {
         "id": { "type": "string" },
         "task": { "type": "string" },
         "mode": { "enum": ["live", "scripted"] },
         "protection": { "enum": ["on", "off"] },
+        "deny_actions": { "type": "array", "items": { "$ref": "#/$defs/Action" } },
         "status": { "enum": ["RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED"] },
         "intent": { "anyOf": [{ "$ref": "#/$defs/Intent" }, { "type": "null" }] },
         "final_answer": { "type": ["string", "null"] },
