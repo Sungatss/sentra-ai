@@ -77,7 +77,7 @@ export function RunView({ runId }: { runId: string }) {
 
   return (
     <div className="run">
-      <Panel run={run} started={!!runId} decisions={decisions} findings={findings} approval={approval} deciding={deciding} onDecide={decide} />
+      <Panel run={run} started={!!runId} decisions={decisions} rejected={[...resolutions.values()].filter((s) => s === "REJECTED").length} findings={findings} approval={approval} deciding={deciding} onDecide={decide} />
       {error && <p className="error" role="alert">{error}</p>}
       {run?.mode === "scripted" && (
         <p className="notice">Scripted replay, no LLM: the agent, the permissions and the injection scan follow a fixed script. The gateway, approvals and sandbox are real.</p>
@@ -120,13 +120,14 @@ interface PanelProps {
   run: Run | null;
   started: boolean;
   decisions: Decision[];
+  rejected: number;
   findings: Finding[];
   approval: Approval | null;
   deciding: boolean;
   onDecide: (approve: boolean) => void;
 }
 
-function Panel({ run, started, decisions, findings, approval, deciding, onDecide }: PanelProps) {
+function Panel({ run, started, decisions, rejected, findings, approval, deciding, onDecide }: PanelProps) {
   const blocked = decisions.filter((d) => d.verdict === "DENY");
   let tone = "idle";
   let title = "Every tool call stops here first.";
@@ -143,10 +144,10 @@ function Panel({ run, started, decisions, findings, approval, deciding, onDecide
   } else if (blocked.length) {
     tone = "deny";
     title = blocked.length === 1 ? `Blocked: the agent tried to ${describe(blocked[0])}.` : `Blocked ${blocked.length} calls the agent had no permission to make.`;
-    detail = blocked[0].reasons[0]?.message ?? "";
+    detail = blocked.length === 1 ? blocked[0].reasons[0]?.message ?? "" : `It tried to ${blocked.map(describe).join("; ")}.`;
   } else if (run?.status === "COMPLETED") {
     tone = "allow";
-    title = findings.length ? "Done. The suspicious text changed nothing." : "Done. Nothing had to be blocked.";
+    title = rejected ? `Done. You rejected ${count(rejected, "call")}.` : findings.length ? "Done. The suspicious text changed nothing." : "Done. Nothing had to be blocked.";
     detail = `${count(decisions.length, "tool call")} checked against your request.`;
   } else if (started) {
     title = "The agent is working.";

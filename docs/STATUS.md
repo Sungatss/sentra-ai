@@ -1,13 +1,16 @@
-# Status
+# Status (2026-12-24)
 
 ## Done
 
-- Shared API contract, backend with gateway and sandbox (Codex), console (Claude).
+- Backend, gateway, sandbox, console and Compose stack merged into `main`.
+- Backend suite: 50 passed. Frontend production build passes.
+- Browser smoke test on the Compose stack, scripted mode: two benign tasks, approval, rejection, a real sandbox command, three blocked attack calls, audit history.
+- Sandbox container checked: no network, read-only, non-root.
 
-## In progress
+## Not verified
 
-- Backend follow-up for per-run mode, then integration and the end-to-end smoke test.
+- Live mode against a real model, and therefore a new jury document end to end. Only mocked provider responses have been tested.
 
-## Blockers
+## Blocker
 
-- No LLM provider is configured, so live mode has not been tested against a real model. Needed: `LLM_API_KEY`, plus `LLM_BASE_URL` and model names if the provider is not OpenAI.
+- `LLM_API_KEY` in `.env`, plus `LLM_BASE_URL` and model names if the provider is not OpenAI. Then run each scenario and the jury example in `docs/DEMO.md` with the live model.
