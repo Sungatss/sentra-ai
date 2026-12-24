@@ -6,7 +6,7 @@ The demo runs from `main` (tag `submission-ready`) using the UI image `sentra-pu
 
 ## Start on the demo host
 
-Use the repository root. The host already has Docker Compose, OpenSSL, Python 3, Tailscale with Funnel enabled and the frontend image. The server-side Gemini configuration is the existing private environment file. On a fresh checkout set SENTRA_ENV to the absolute path of an equivalent file, using the provider variables in .env.example. To recreate the image, run `git archive 284eb15:frontend | docker build -t sentra-public-ui:284eb15 -`.
+Use the repository root. The host already has Docker Compose, OpenSSL, Python 3, Tailscale with Funnel enabled and the frontend image. The server-side Gemini configuration is the existing private environment file. On a fresh checkout set SENTRA_ENV to the absolute path of an equivalent file, using the provider variables in .env.example. To recreate the image, run `git archive submission-ready:frontend | docker build -t sentra-public-ui:284eb15 -`.
 
 ```sh
 export SENTRA_ENV=/mnt/projects/sentra-ai/.env

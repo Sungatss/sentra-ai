@@ -2,7 +2,7 @@
 
 **Submission version.** Tag: `submission-ready`, deployed at <https://omarchy.tail871729.ts.net:8443/> behind a login. To roll the site back to `onboarding-freeze`, see [`deploy/README.md`](../deploy/README.md).
 
-Older fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. The frontend image also has `redesign-freeze` and `final-freeze` tags. To return to the console without the tour: `docker tag sentra-ai-frontend:redesign-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
+Older fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable`, with local Docker images tagged `sprint-stable` and `stable`. The frontend image also has `redesign-freeze` and `final-freeze` tags. To return to the console without the tour: `docker tag sentra-ai-frontend:redesign-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
 
 ## Done
 
