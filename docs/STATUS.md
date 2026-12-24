@@ -15,6 +15,7 @@ Older fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (b
 - First-launch tour in five interactive steps, with skip and replay. Steps 2 and 3 are labelled illustrations; step 4 runs the scripted example through the real gateway. It makes no LLM requests. With reduced motion, only color and opacity change.
 - Model display: a live run shows its stage, the models it really used, and any fallback, overload or timeout. **Details** lists every attempt. It reads the backend's record of each model call.
 - HTTPS demo: login, a separate session per browser, request and model budgets, the same sandbox.
+- Presentation: five Russian slides in `presentation/`, checked in Chromium with every step, the keyboard, the notes window and reduced motion.
 - Integration example: `examples/guarded_agent.py`.
 - Writing the evaluation exposed one gap, now fixed: an approval is bound to its original run as well as to its exact call.
 

@@ -1,8 +1,10 @@
-# Four-minute demo
+# Demo
+
+The full script takes four minutes without slides. After the slides there are two: do **With and without Sentra**, then **The jury's document**.
 
 Button names are given in Russian, the default language, with English in brackets.
 
-**Before:** run `docker compose up -d`, open <http://127.0.0.1:8080> and check for the green dot with «Всё готово» (All systems ready) in the sidebar. Choose the theme, then turn on «Режим показа» (Presentation). `Esc` leaves it. A first visit opens a one-minute tour: use it as the introduction or choose «Пропустить» (Skip). «Знакомство» (Tour) in the menu, or `#welcome` in the address, replays it. It makes no LLM requests, so it also works as a backup when the provider is down. Say that the AI in it is scripted. Do one live run to warm up, then wait a minute, because the free tier limits requests per minute.
+**Before:** open <https://omarchy.tail871729.ts.net:8443/> and log in, or run `docker compose up --build -d` and open <http://127.0.0.1:8080>. Check for the green dot with «Всё готово» (All systems ready) in the sidebar. Choose the theme, then turn on «Режим показа» (Presentation). `Esc` leaves it. A first visit opens a one-minute tour: use it as the introduction or choose «Пропустить» (Skip). «Знакомство» (Tour) in the menu, or `#welcome` in the address, replays it. It makes no LLM requests, so it also works as a backup when the provider is down. Say that the AI in it is scripted. Do one live run to warm up, then wait a minute, because the free tier limits requests per minute.
 
 **During:** start one live run at a time and talk through the steps while they appear. If the provider stalls or fails, open a ready-made example, choose «По сценарию» (Scripted) and say that the AI is scripted.
 

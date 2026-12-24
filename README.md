@@ -2,7 +2,7 @@
 
 A security gateway that protects an AI agent from prompt injection and unauthorized tool calls. Built for SECURITHON Case 7.
 
-## Start
+## Start locally
 
 Requires Docker with Compose.
 
@@ -19,9 +19,25 @@ cp .env.example .env   # set LLM_API_KEY; the defaults use Gemini Flash-Lite mod
 docker compose up -d
 ```
 
-A private HTTPS demo of this version runs at <https://omarchy.tail871729.ts.net:8443/> and needs a login from the team. [`deploy/README.md`](deploy/README.md) covers how it is run, limited and rolled back.
-
 The defaults use Gemini through its OpenAI-compatible API. Another provider works if it supports tool calling and JSON-schema output; change `LLM_BASE_URL` and the two models. `.env` is ignored by Git.
+
+## Public demo
+
+This version runs at <https://omarchy.tail871729.ts.net:8443/>. It needs a login from the team. On the demo host it starts with:
+
+```sh
+export SENTRA_ENV=/path/to/.env
+deploy/configure HOSTNAME:8443   # login and nginx settings, kept outside the repository
+deploy/secret                    # hands the key to the backend as a read-only file
+deploy/stack up -d --build
+tailscale funnel --bg --https=8443 http://127.0.0.1:18081
+```
+
+[`deploy/README.md`](deploy/README.md) covers the interface image, limits, checks and rollback.
+
+## Presentation
+
+Open [`presentation/index.html`](presentation/index.html) in a browser. Five slides in Russian, no server or network needed. Arrows or Space move, `F` is fullscreen, `N` opens the speaker notes.
 
 ## How it works
 
@@ -73,6 +89,8 @@ The live evaluation runs each document once, one request at a time, and writes `
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pytest
 .venv/bin/python -m pytest tests -q
 ```
+
+87 tests passed on 24 December 2026.
 
 ## Known limitations
 
