@@ -52,7 +52,7 @@ An approval covers one exact call (tool and arguments) and works once.
 - `run_command` really executes, but only in the `sandbox` Compose service: `network_mode: none`, non-root, read-only root, all capabilities dropped, `no-new-privileges`, pid/memory/time limits. The backend reaches it through a Unix socket on a shared volume. No Docker socket is mounted anywhere.
 - Commands are parsed to argv and run without a shell. Only a small allow-list of read-only programs and options is accepted, and path arguments follow the file rules.
 - The only outbound network call is to the LLM provider. Its key comes from `.env`, which is never committed.
-- LLM access is one OpenAI-compatible chat-completions client: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_AGENT_MODEL`, `LLM_GUARD_MODEL`. `LLM_MODE=scripted` replaces it with a fixed script for the built-in scenarios (tests and offline use) and is always labelled in the UI.
+- LLM access is one OpenAI-compatible chat-completions client: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_AGENT_MODEL`, `LLM_GUARD_MODEL`. A run in `scripted` mode uses a fixed script instead, for the built-in scenarios only, and is always labelled in the UI. `LLM_MODE` sets the default mode.
 
 ## Demo scenarios
 
