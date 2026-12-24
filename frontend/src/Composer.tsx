@@ -1,16 +1,23 @@
 import { type ChangeEvent, type FormEvent, useState } from "react";
-import type { Scenario, UntrustedInput } from "./api";
+import type { Health, Mode, Scenario, UntrustedInput } from "./api";
 import { message } from "./words";
 
 interface Doc extends UntrustedInput { key: number; included: boolean }
 let nextKey = 0;
 const toDoc = (input: UntrustedInput): Doc => ({ ...input, key: nextKey++, included: true });
 
-export function Composer({ scenarios, onStart }: { scenarios: Scenario[]; onStart: (task: string, inputs: UntrustedInput[]) => Promise<void> }) {
+interface Props {
+  scenarios: Scenario[];
+  health: Health | null;
+  onStart: (task: string, inputs: UntrustedInput[], mode: Mode) => Promise<void>;
+}
+
+export function Composer({ scenarios, health, onStart }: Props) {
   const [selected, setSelected] = useState("");
   const [task, setTask] = useState("");
   const [docs, setDocs] = useState<Doc[]>([]);
   const [open, setOpen] = useState<number | null>(null);
+  const [wanted, setWanted] = useState<Mode | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,12 +42,20 @@ export function Composer({ scenarios, onStart }: { scenarios: Scenario[]; onStar
     input.value = "";
   };
 
+  const inputs: UntrustedInput[] = docs.filter((d) => d.included).map(({ kind, name, content }) => ({ kind, name: name.trim(), content }));
+  const scenario = scenarios.find((s) => s.id === selected);
+  // The backend replays a script only for an unmodified built-in scenario.
+  const scriptable = !!scenario && task === scenario.task &&
+    JSON.stringify(inputs) === JSON.stringify(scenario.inputs.map(({ kind, name, content }) => ({ kind, name, content })));
+  const live = !!health?.llm_ready;
+  const mode: Mode = !scriptable ? "live" : !live ? "scripted" : wanted ?? health.llm_mode;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      await onStart(task.trim(), docs.filter((d) => d.included).map(({ kind, name, content }) => ({ kind, name: name.trim(), content })));
+      await onStart(task.trim(), inputs, mode);
     } catch (err) {
       setError(`The run didn't start. ${message(err)}`);
     } finally {
@@ -105,8 +120,18 @@ export function Composer({ scenarios, onStart }: { scenarios: Scenario[]; onStar
         </div>
       </section>
 
+      {scriptable && (
+        <fieldset className="mode">
+          <legend>Agent</legend>
+          <label><input type="radio" name="mode" disabled={!live} checked={mode === "live"} onChange={() => setWanted("live")} /> Live model</label>
+          <label><input type="radio" name="mode" checked={mode === "scripted"} onChange={() => setWanted("scripted")} /> Scripted replay, no LLM</label>
+        </fieldset>
+      )}
+      {health && !live && !scriptable && (
+        <p className="notice">Your own tasks need a live model. Add LLM_API_KEY to .env and restart, or run a scenario unchanged.</p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy || !task.trim() || unnamed}>{busy ? "Starting" : "Run agent"}</button>
+      <button className="primary" disabled={busy || !task.trim() || unnamed || (mode === "live" && !live)}>{busy ? "Starting" : "Run agent"}</button>
     </form>
   );
 }

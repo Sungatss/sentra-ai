@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Health, type Scenario, type UntrustedInput } from "./api";
+import { api, type Health, type Mode, type Scenario, type UntrustedInput } from "./api";
 import { Audit } from "./Audit";
 import { Composer } from "./Composer";
 import { RunView } from "./RunView";
@@ -42,8 +42,8 @@ export function App() {
   useEffect(() => { if (runId) setLastRun(runId); }, [runId]);
   const showAudit = hash === "audit";
 
-  const start = async (task: string, inputs: UntrustedInput[]) => {
-    const run = await api.createRun(task, inputs);
+  const start = async (task: string, inputs: UntrustedInput[], mode: Mode) => {
+    const run = await api.createRun(task, inputs, mode);
     window.location.hash = `run/${run.id}`;
   };
 
@@ -57,19 +57,14 @@ export function App() {
         </nav>
         {health && (
           <p className="system">
-            {health.llm_mode === "scripted"
-              ? <span className="tag warn">Scripted model: no real LLM</span>
-              : <span className={health.llm_ready ? "tag" : "tag bad"}>{health.llm_ready ? `Live model: ${health.agent_model}` : "No LLM configured"}</span>}
+            <span className={health.llm_ready ? "tag" : "tag warn"}>{health.llm_ready ? `Live model: ${health.agent_model}` : "No live model configured"}</span>
             <span className={health.sandbox_ready ? "tag" : "tag bad"}>{health.sandbox_ready ? "Sandbox ready" : "Sandbox offline"}</span>
           </p>
         )}
       </header>
       {loadError && <p className="notice" role="alert">{loadError}</p>}
-      {health && !health.llm_ready && (
-        <p className="notice" role="alert">Runs will fail until an LLM is configured. Set LLM_API_KEY and the models in .env, then restart.</p>
-      )}
       <main hidden={showAudit} className="console">
-        <Composer scenarios={scenarios} onStart={start} />
+        <Composer scenarios={scenarios} health={health} onStart={start} />
         <RunView key={runId} runId={runId} />
       </main>
       {showAudit && <Audit />}

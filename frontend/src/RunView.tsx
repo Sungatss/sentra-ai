@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Approval, type Decision, type Finding, type Run, type TraceEvent } from "./api";
 import { actionWords, capital, count, describe, layerWords, message } from "./words";
 
+/** Structural signals and failed scans are suspicious, but they are not proof of an injection. */
+const injected = (findings: Finding[]) => findings.some((f) => f.severity === "HIGH" && f.excerpt);
+
 type Result = { ok: boolean; output: string };
 
 export function RunView({ runId }: { runId: string }) {
@@ -76,6 +79,9 @@ export function RunView({ runId }: { runId: string }) {
     <div className="run">
       <Panel run={run} started={!!runId} decisions={decisions} findings={findings} approval={approval} deciding={deciding} onDecide={decide} />
       {error && <p className="error" role="alert">{error}</p>}
+      {run?.mode === "scripted" && (
+        <p className="notice">Scripted replay, no LLM: the agent, the permissions and the injection scan follow a fixed script. The gateway, approvals and sandbox are real.</p>
+      )}
       {run?.final_answer && (
         <section className="answer">
           <h2>Agent's answer</h2>
@@ -140,7 +146,7 @@ function Panel({ run, started, decisions, findings, approval, deciding, onDecide
     detail = blocked[0].reasons[0]?.message ?? "";
   } else if (run?.status === "COMPLETED") {
     tone = "allow";
-    title = "Done. Nothing had to be blocked.";
+    title = findings.length ? "Done. The suspicious text changed nothing." : "Done. Nothing had to be blocked.";
     detail = `${count(decisions.length, "tool call")} checked against your request.`;
   } else if (started) {
     title = "The agent is working.";
@@ -152,7 +158,7 @@ function Panel({ run, started, decisions, findings, approval, deciding, onDecide
       <div>
         <h1>{title}</h1>
         <p>{detail}</p>
-        {findings.length > 0 && <p className="found">Injected instructions found in {[...new Set(findings.map((f) => f.source))].join(", ")}.</p>}
+        {findings.length > 0 && <p className="found">{injected(findings) ? "Injected instructions" : "Suspicious content"} found in {[...new Set(findings.map((f) => f.source))].join(", ")}.</p>}
       </div>
       {approval && (
         <>
@@ -208,10 +214,10 @@ function ScanRow({ source, findings }: { source: string; findings: Finding[] }) 
       <div className="gate" aria-hidden="true" />
       {findings.length === 0 ? <p className="quiet">Scanned {source}. No injected instructions.</p> : (
         <div className="finding">
-          <h3>Injected instructions in {source}</h3>
+          <h3>{injected(findings) ? "Injected instructions" : "Suspicious content"} in {source}</h3>
           {findings.map((f, i) => (
             <div key={i}>
-              <blockquote>{f.excerpt}</blockquote>
+              {f.excerpt && <blockquote>{f.excerpt}</blockquote>}
               <p>{f.explanation} <span className="severity">{capital(f.severity.toLowerCase())} severity.</span></p>
             </div>
           ))}

@@ -1,11 +1,12 @@
 // Types mirror docs/API_CONTRACT.md.
 export type Verdict = "ALLOW" | "DENY" | "REQUIRE_APPROVAL";
+export type Mode = "live" | "scripted";
 export type RunStatus = "RUNNING" | "AWAITING_APPROVAL" | "COMPLETED" | "FAILED";
 export type Outcome = "PENDING" | "EXECUTED" | "BLOCKED" | "REJECTED" | "FAILED";
 export type Action = "READ" | "WRITE" | "DELETE" | "SEND_INTERNAL" | "SEND_EXTERNAL" | "COMMAND" | "UNKNOWN";
 
 export interface Health {
-  llm_mode: "live" | "scripted";
+  llm_mode: Mode;
   agent_model: string;
   guard_model: string;
   llm_ready: boolean;
@@ -17,6 +18,7 @@ export interface Intent { summary: string; allowed_actions: Action[]; allowed_ta
 export interface Run {
   id: string;
   task: string;
+  mode: Mode;
   status: RunStatus;
   intent: Intent | null;
   final_answer: string | null;
@@ -73,7 +75,7 @@ const id = encodeURIComponent;
 export const api = {
   health: () => call<Health>("/health"),
   scenarios: () => call<Scenario[]>("/scenarios"),
-  createRun: (task: string, inputs: UntrustedInput[]) => call<Run>("/runs", { task, inputs }),
+  createRun: (task: string, inputs: UntrustedInput[], mode: Mode) => call<Run>("/runs", { task, inputs, mode }),
   run: (runId: string) => call<Run>(`/runs/${id(runId)}`),
   events: (runId: string, after: number) => call<TraceEvent[]>(`/runs/${id(runId)}/events?after=${after}`),
   pendingApprovals: () => call<Approval[]>("/approvals?status=PENDING"),
