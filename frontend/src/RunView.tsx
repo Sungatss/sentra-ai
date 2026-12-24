@@ -323,8 +323,8 @@ function ScanRow({ source, findings }: { source: string; findings: Finding[] }) 
   );
 }
 
-/** The backend gives up on a model request after 7 seconds and tries again, up to three times. */
-const SLOW_AFTER = 8;
+/** The backend gives up on a model request after 4 seconds and tries again, up to three times. */
+const SLOW_AFTER = 5;
 
 export function PendingRow({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
   const [now, setNow] = useState(Date.now());

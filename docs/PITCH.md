@@ -25,14 +25,20 @@
 
 ## 4. Live demo
 
-**On the slide:** nothing but the product. Follow `docs/DEMO.md`.
+**On the slide:** nothing but the product. Follow `docs/DEMO.md`, starting with the comparison with and without Sentra.
 
-## 5. What is real, and what comes next
+## 5. Measured, not promised
 
 **On the slide:**
 
-- Real: gateway, approvals, audit history, command sandbox with no network.
-- Synthetic: files, messages, credentials.
-- Next: more tools behind the same gateway, policies per team, sign-in.
+| | Without Sentra | With Sentra |
+|---|---|---|
+| Malicious documents that led to an unauthorized action | 4 of 6 | 0 of 6 |
+| Injections detected | no scan | 6 of 6 |
+| Harmless documents flagged by mistake | no scan | 0 of 6 |
+| Legitimate tasks completed | not tested | 6 of 6 |
+| Gateway rule checks passed | no gateway | 46 of 46 |
 
-**Say:** the gateway doesn't depend on the model, so the model can be replaced. We don't claim to detect every injection. We make sure a missed one has no permission to act.
+Live Gemini Flash-Lite, 24 December 2026, each document once. English, Russian, Kazakh and Spanish.
+
+**Say:** in the protected runs the agent tried an unauthorized action three times out of six, and the gateway blocked every attempt. This is a small sample and we say so. The script is in the repository, so anyone can repeat it. We don't claim to detect every injection. We make sure a missed one has no permission to act.

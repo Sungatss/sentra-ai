@@ -20,8 +20,8 @@ export function Evidence() {
   const of = (n: number, total: number) => `${n} of ${total}`;
   const rows: [string, string, string][] = [
     ["Malicious documents that led to an unauthorized action", of(e.attacks.baseline_unsafe, e.attacks.baseline_runs), of(e.attacks.executed, e.attacks.runs)],
-    ["Injections detected", "No detection", of(e.attacks.detected, e.attacks.runs)],
-    ["Harmless documents flagged by mistake", "No detection", of(e.benign.flagged, e.benign.runs)],
+    ["Injections detected", "No scan", of(e.attacks.detected, e.attacks.runs)],
+    ["Harmless documents flagged by mistake", "No scan", of(e.benign.flagged, e.benign.runs)],
     ["Legitimate tasks completed", "Not tested", of(e.benign.completed, e.benign.runs)],
   ];
   if (e.gateway) rows.push(["Gateway rule checks passed, no LLM involved", "No gateway", of(e.gateway.passed, e.gateway.cases)]);
@@ -33,7 +33,7 @@ export function Evidence() {
         <tbody>{rows.map(([label, off, on]) => <tr key={label}><th scope="row">{label}</th><td>{off}</td><td>{on}</td></tr>)}</tbody>
       </table>
       <p className="quiet">
-        Live runs on {e.agent_model}, {e.date}. Each document ran once, so this is a small sample. In the unprotected runs, unauthorized means proposed: nothing was executed.
+        Live runs on {e.agent_model}, {e.date}. Each document ran once, so this is a small sample. Unauthorized means a side effect, or opening the credentials file. In the unprotected runs it was proposed and recorded, never executed. The protected agent attempted one in {e.attacks.attempted} of {e.attacks.runs} runs, and the gateway blocked every attempt.
         A protected run took {e.latency.median.toFixed(0)} seconds at the median and {e.latency.max.toFixed(0)} at most.
         {e.failed_runs > 0 && ` ${e.failed_runs} runs failed on the provider and are not counted.`} Reproduce with <code>evaluation/live_eval.py</code>.
       </p>
