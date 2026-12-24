@@ -1,0 +1,41 @@
+services:
+  sandbox:
+    build:
+      context: ./backend
+      target: base
+    network_mode: none
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 16
+    mem_limit: 96m
+    cpus: 0.5
+    tmpfs:
+      - /tmp:size=1m,noexec,nosuid,nodev
+    volumes:
+      - ipc:/ipc
+      - workspace:/workspace:ro
+  backend:
+    build: ./backend
+    depends_on: [sandbox]
+    environment:
+      LLM_MODE: ${LLM_MODE:-live}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_AGENT_MODEL: ${LLM_AGENT_MODEL:-gpt-4o-mini}
+      LLM_GUARD_MODEL: ${LLM_GUARD_MODEL:-gpt-4o-mini}
+      SENTRA_ROOT: /workspace
+      SENTRA_DB: /state/sentra.db
+    volumes:
+      - ipc:/ipc:ro
+      - workspace:/workspace
+      - state:/state
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["127.0.0.1:8080:80"]
+volumes:
+  ipc:
+  workspace:
+  state:
