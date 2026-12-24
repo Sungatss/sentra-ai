@@ -47,6 +47,7 @@ class Runner:
     def run(self, rid, request):
         client = copy(self.client)
         client.mode = request.mode
+        client.trace = (self.db, rid)
         task = request.task
         if request.protection == "off":
             self.db.begin(rid, task, None)

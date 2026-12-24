@@ -134,3 +134,63 @@ def test_structural_checks_and_known_tokens(monkeypatch, tool, output, scan):
     findings = client.scan("source", output, tool=tool, task="Run wc -l sales.txt")
     assert calls == (["findings"] if scan else [])
     assert bool(findings) == (len(output) == 90)
+
+
+LITE_AGENT, LITE_GUARD = "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"
+
+
+@pytest.fixture
+def lite_pair(monkeypatch):
+    monkeypatch.setenv("LLM_AGENT_MODEL", LITE_AGENT)
+    monkeypatch.setenv("LLM_GUARD_MODEL", LITE_GUARD)
+    monkeypatch.setenv("LLM_API_KEY", "mock-secret")
+
+
+@pytest.mark.parametrize("purpose", ["intent", "scan", "agent"])
+def test_retries_repeat_only_the_provider_request(monkeypatch, lite_pair, purpose):
+    calls = []
+
+    def provider(url, **kwargs):
+        calls.append(kwargs["json"])
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("stalled")
+        return response(url, {"content": "ok"}, 503 if len(calls) == 2 else 200)
+
+    monkeypatch.setattr(llm.PROVIDER, "post", provider)
+    first, second = (LITE_AGENT, LITE_GUARD) if purpose == "agent" else (LITE_GUARD, LITE_AGENT)
+    history = [dict(role="tool", tool_call_id="already-approved", content="written")]
+    llm.Client()._post(dict(model=first, messages=history), purpose)
+    assert [c["model"] for c in calls] == [first, second, first]
+    assert all(c["messages"] == history for c in calls)
+
+
+def test_retry_after_send_does_not_replay_and_is_traced(monkeypatch, lite_pair, tmp_path):
+    calls = []
+
+    def provider(url, **kwargs):
+        payload = kwargs["json"]
+        calls.append(payload["model"])
+        if len(calls) == 1:
+            return response(url, dict(content=json.dumps(dict(summary="Send", allowed_actions=["SEND_INTERNAL"],
+                                                            allowed_targets=["team@corp.example"]))))
+        if len(calls) == 2:
+            args = dict(to=["team@corp.example"], subject="Report", body="Hello")
+            return response(url, dict(tool_calls=[dict(id="send", function=dict(
+                name="send_message", arguments=json.dumps(args)))]))
+        if len(calls) == 3:
+            raise httpx.ReadTimeout("stall")
+        assert payload["messages"][-1]["role"] == "tool"
+        return response(url, dict(content="Finished"))
+
+    monkeypatch.setattr(llm.PROVIDER, "post", provider)
+    with TestClient(create_app(tmp_path / "db", tmp_path / "files")) as api:
+        api.post("/api/runs", json=dict(task="Send Hello to team@corp.example", mode="live"))
+        run = api.get("/api/runs").json()[0]
+        trace = api.get("/api/runs/" + run["id"]).json()["model_calls"]
+    assert run["status"] == "COMPLETED"
+    assert len(Store(tmp_path / "db").query("SELECT * FROM messages")) == 1
+    assert calls == [LITE_GUARD, LITE_AGENT, LITE_AGENT, LITE_GUARD]
+    assert [t["model"] for t in trace] == calls
+    assert [t["status"] for t in trace] == ["OK", "OK", "TIMEOUT", "OK"]
+    assert trace[-1]["primary"] == LITE_AGENT and trace[-1]["attempt"] == 2 and isinstance(trace[-1]["ms"], int)
+    assert "mock-secret" not in json.dumps(trace)

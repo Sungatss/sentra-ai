@@ -47,6 +47,8 @@ class Store:
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, task, status, intent,
                 final_answer, error, created_at, finished_at, mode TEXT NOT NULL, protection TEXT NOT NULL DEFAULT 'on',
                 deny_actions TEXT NOT NULL DEFAULT '[]', owner TEXT NOT NULL DEFAULT '');
+            CREATE TABLE IF NOT EXISTS model_calls(run_id, purpose, model, "primary", attempt, status, ms);
+            UPDATE model_calls SET status='ERROR' WHERE status='RUNNING';
             CREATE TABLE IF NOT EXISTS provider_usage(minute TEXT PRIMARY KEY, calls INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS events(run_id, seq INTEGER, type, timestamp, data,
                 PRIMARY KEY(run_id,seq));
@@ -72,6 +74,15 @@ class Store:
         with self.transaction() as c:
             return [decode(row) for row in c.execute(sql, params)]
 
+    def model_start(self, rid, purpose, model, primary, attempt):
+        with self.transaction() as c:
+            return c.execute("INSERT INTO model_calls VALUES(?,?,?,?,?,'RUNNING',NULL)",
+                             (rid, purpose, model, primary, attempt)).lastrowid
+
+    def model_finish(self, row, status, ms):
+        with self.transaction() as c:
+            c.execute("UPDATE model_calls SET status=?, ms=? WHERE rowid=?", (status, ms, row))
+
     def reserve_attempt(self):
         # Count every outgoing public attempt including timeouts, scans and retries.
         with self.transaction() as c:
@@ -90,6 +101,8 @@ class Store:
         rows = self.query("SELECT * FROM runs WHERE id=? AND owner=?", rid, owner)
         if not rows:
             raise HTTPException(404, "Unknown run")
+        rows[0]["model_calls"] = self.query(
+            'SELECT purpose,model,"primary",attempt,status,ms FROM model_calls WHERE run_id=? ORDER BY rowid', rid)
         return rows[0]
 
     def create(self, task, mode="live", protection="on", deny_actions=(), owner=""):

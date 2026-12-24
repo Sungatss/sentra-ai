@@ -131,6 +131,7 @@ class Client:
         key_file = os.getenv("LLM_API_KEY_FILE")
         self.key = (Path(key_file).read_text() if key_file else os.getenv("LLM_API_KEY", "")).strip()
         self.reserve_attempt = None
+        self.trace = None
 
     def ready(self):
         return bool(self.key and self.agent and self.guard and self.url)
@@ -138,6 +139,13 @@ class Client:
     def _attempt(self, purpose, payload, model, attempt):
         if self.reserve_attempt and not self.reserve_attempt():
             raise RunError("Public Gemini budget reached. Try later or use scripted mode.")
+        def safe(value):
+            return value if "://" not in value and not (self.key and self.key in value) else "[redacted]"
+
+        safe_model = safe(model)
+        if self.trace:
+            db, rid = self.trace
+            row = db.model_start(rid, purpose, safe_model, safe(payload["model"]), attempt + 1)
         start = time.monotonic()
         status = "connection_error"
         try:
@@ -154,9 +162,17 @@ class Client:
             FAILED_AT[model] = (time.monotonic(), 15)
             raise
         finally:
-            safe_model = model if "://" not in model and not (self.key and self.key in model) else "[redacted]"
+            ms = round((time.monotonic() - start) * 1000)
+            if self.trace:
+                outcome = {"timeout": "TIMEOUT", 429: "RATE_LIMITED"}.get(status, "ERROR")
+                if isinstance(status, int):
+                    if 200 <= status < 300:
+                        outcome = "OK"
+                    elif 500 <= status < 600:
+                        outcome = "OVERLOADED"
+                db.model_finish(row, outcome, ms)
             print(json.dumps(dict(purpose=purpose, model=safe_model, attempt=attempt + 1,
-                                  status=status, ms=round((time.monotonic() - start) * 1000))), flush=True)
+                                  status=status, ms=ms)), flush=True)
 
     def _post(self, payload, purpose):
         primary = payload["model"]
