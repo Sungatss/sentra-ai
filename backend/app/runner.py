@@ -132,7 +132,7 @@ class Runner:
             outcome = "EXECUTED" if ok else "FAILED"
             if decision["action"] in ("READ", "COMMAND"):
                 source = args.get("path") or args.get("message_id") or args.get("command") or tool
-                findings = client.scan(source, output)
+                findings = client.scan(source, output, tool=tool, task=task)
                 gate.observe(source, output, findings)
                 self.db.scan(rid, source, findings)
         self.db.result(rid, decision["tool_call_id"], ok, output, outcome)
