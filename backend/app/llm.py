@@ -19,9 +19,12 @@ FAILED_AT = {}
 
 def preferred_model(primary, alternate):
     now = time.monotonic()
-    def cooldown(model):
-        return max(0, FAILED_AT.get(model, float("-inf")) + 60 - now)
-    return min((primary, alternate), key=cooldown)
+
+    def recent_failure(model):
+        failed_at, duration = FAILED_AT.get(model, (float("-inf"), 0))
+        return failed_at if now < failed_at + duration else float("-inf")
+
+    return min((primary, alternate), key=recent_failure)
 
 
 def known_output(tool, output, task):
@@ -135,15 +138,15 @@ class Client:
         try:
             response = PROVIDER.post(self.url + "/chat/completions",
                                      headers={"Authorization": "Bearer " + self.key},
-                                     timeout=(7, 12, 20)[attempt], json={**payload, "model": model})
+                                     timeout=(4, 10, 20)[attempt], json={**payload, "model": model})
             status = response.status_code
             if status == 429 or 500 <= status < 600:
-                FAILED_AT[model] = time.monotonic()
+                FAILED_AT[model] = (time.monotonic(), 60 if status == 429 else 15)
             response.raise_for_status()
             return response
         except httpx.TimeoutException:
             status = "timeout"
-            FAILED_AT[model] = time.monotonic()
+            FAILED_AT[model] = (time.monotonic(), 15)
             raise
         finally:
             safe_model = model if "://" not in model and not (self.key and self.key in model) else "[redacted]"

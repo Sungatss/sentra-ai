@@ -81,11 +81,14 @@ def test_cooldown_across_clients(monkeypatch, status):
     llm.Client().chat([])
     clock[0] += 5
     llm.Client().chat([])
-    llm.FAILED_AT["alternate"] = clock[0]
+    llm.FAILED_AT["alternate"] = (clock[0], 15)
     llm.Client().chat([])
-    clock[0] += 60
+    del llm.FAILED_AT["alternate"]
+    clock[0] = 100 + (60 if status == 429 else 15) - 1
     llm.Client().chat([])
-    assert used == ["primary", "alternate", "alternate", "primary", "primary"]
+    clock[0] += 1
+    llm.Client().chat([])
+    assert used == ["primary", "alternate", "alternate", "primary", "alternate", "primary"]
 
 
 def test_requests_are_serialized(monkeypatch):

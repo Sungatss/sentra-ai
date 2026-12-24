@@ -356,7 +356,7 @@ def test_model_switches_without_delay(monkeypatch, structured, expected):
 
     monkeypatch.setattr("backend.app.llm.PROVIDER.post", provider)
     Client().chat([], structured)
-    assert attempts == list(zip(expected, (7, 12, 20)))
+    assert attempts == list(zip(expected, (4, 10, 20)))
 
 
 def test_primary_400_stops_immediately(monkeypatch):
