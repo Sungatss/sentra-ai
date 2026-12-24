@@ -111,7 +111,7 @@ class Client:
             try:
                 response = httpx.post(self.url + "/chat/completions", trust_env=False,
                                       headers={"Authorization": "Bearer " + self.key},
-                                      timeout=12, json={**payload, "model": model})
+                                      timeout=(7, 12, 20)[attempt], json={**payload, "model": model})
                 response.raise_for_status()
                 return response
             except httpx.HTTPStatusError as error:

@@ -98,7 +98,9 @@ class Runner:
                 if decision["verdict"] == "DENY":
                     ok, output, outcome = False, "Denied by security gateway", "BLOCKED"
                 elif decision["verdict"] == "REQUIRE_APPROVAL" and not aid:
-                    ok, output, outcome = False, "Rejected by reviewer", "REJECTED"
+                    ok, outcome = False, "REJECTED"
+                    output = ("Rejected by the user. Do not retry this or try another way to do it. "
+                              "Finish without it and say what was not done.")
                 else:
                     ok, output = gate.execute(decision, aid)
                     outcome = "EXECUTED" if ok else "FAILED"
