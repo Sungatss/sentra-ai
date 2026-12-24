@@ -387,13 +387,23 @@ function ScanStep({ fresh, source, findings }: { fresh: boolean; source: string;
 /** The backend gives up on a model request after 4 seconds and tries again, up to three times. */
 const SLOW_AFTER = 5;
 
-export function PendingStep({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
+/** Seconds since the last news, and a note once that is unusually long. */
+export function Waited({ since }: { since: { current: number } }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
   const waited = Math.max(0, Math.floor((now - since.current) / 1000));
+  return (
+    <>
+      <span className="t-muted num">{waited} {t("с", "s")}</span>
+      {waited >= SLOW_AFTER && <small className="slow" role="status">{t("Модель отвечает медленно. Sentra сама повторит запрос, до трёх раз.", "The model is slow to answer. Sentra retries by itself, up to three times.")}</small>}
+    </>
+  );
+}
+
+function PendingStep({ events, since }: { events: TraceEvent[]; since: { current: number } }) {
   const last = events[events.length - 1];
   const step = !last ? t("Sentra разбирает вашу просьбу", "Reading your request")
     : last.type === "decision" && last.data.verdict !== "DENY" ? t("Sentra ищет в тексте чужие команды", "Scanning the text for planted orders")
@@ -402,8 +412,7 @@ export function PendingStep({ events, since }: { events: TraceEvent[]; since: { 
     <li className="step pending">
       <span className="tile"><LoaderCircle className="spin" aria-hidden="true" /></span>
       <div className="step-line">
-        <p>{step} <span className="t-muted num">{waited} {t("с", "s")}</span></p>
-        {waited >= SLOW_AFTER && <p className="t-small t-muted" role="status">{t("Модель отвечает медленно. Sentra сама повторит запрос, до трёх раз.", "The model is slow to answer. Sentra retries by itself, up to three times.")}</p>}
+        <p>{step} <Waited since={since} /></p>
       </div>
     </li>
   );

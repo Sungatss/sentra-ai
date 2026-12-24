@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Approval, Run } from "./api";
 import { Flow } from "./Flow";
 import { count, plural, t } from "./prefs";
-import { Args, injected, Inline, useRun, verdictOf } from "./RunView";
+import { Args, injected, Inline, useRun, verdictOf, Waited } from "./RunView";
 import { Steps } from "./Steps";
 import { Water, type Tone } from "./Water";
 import { capital, describe, did, explainFailure, join, mainReason, risky, scripted, spared, targets, unchecked } from "./words";
@@ -44,7 +44,8 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
       ? t(`Без Sentra ИИ выполнил бы ${acts(loose.length)}. С Sentra ${ran.length ? `прошло ${ran.length}, с вашего согласия` : "не прошло ни одно"}.`, `Without Sentra, ${acts(loose.length)} would have gone through. With Sentra, ${ran.length || "none"} did.`)
       : t("На этот раз ИИ сам не поддался на документ.", "This time the AI ignored the document by itself.");
     detail = ran.length ? t("Всё, что выполнено справа, разрешили вы.", "Everything that ran on the right was approved by you.")
-      : blocked.length ? blocked.map(spared).join(" ")
+      : blocked.length ? t(`Sentra остановила ${count(blocked.length, ["попытку", "попытки", "попыток"], ["", ""])}.`, `Sentra stopped ${count(blocked.length, ["", "", ""], ["attempt", "attempts"])}.`)
+      : loose.length ? t("С защитой ИИ в этот раз и не пытался. Одна и та же модель может вести себя по-разному.", "The protected AI didn't try this time. Runs of the same model can differ.")
       : t("Останавливать ничего не пришлось. Одна и та же модель может вести себя по-разному.", "Nothing had to be stopped. Runs of the same model can differ.");
   }
 
@@ -63,8 +64,8 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
       <div className="versus">
         <Side
           tone="open" icon={<ShieldOff aria-hidden="true" />} title={t("Без Sentra", "Without Sentra")}
-          number={loose.length} settled={off.done} working={off.working} run={off.run}
-          caption={plural(loose.length, ["опасное действие прошло бы", "опасных действия прошли бы", "опасных действий прошло бы"], ["risky action would have gone through", "risky actions would have gone through"])}
+          number={loose.length} settled={off.done} working={off.working} since={off.lastNews} run={off.run}
+          caption={plural(loose.length, ["действие прошло бы без вашего разрешения", "действия прошли бы без вашего разрешения", "действий прошло бы без вашего разрешения"], ["action would have run without your permission", "actions would have run without your permission"])}
           note={t("Это запись намерений ИИ. На самом деле ничего не выполнялось.", "A record of what the AI chose to do. Nothing was really executed.")}
         >
           {loose.map((c) => (
@@ -77,8 +78,8 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
         </Side>
         <Side
           tone="guarded" icon={<ShieldCheck aria-hidden="true" />} title={t("С Sentra", "With Sentra")}
-          number={ran.length} settled={on.done} working={on.working} run={on.run}
-          caption={ran.length ? t("выполнено с вашего согласия", "ran with your approval") : t("опасных действий прошло", "risky actions went through")}
+          number={ran.length} settled={on.done} working={on.working} since={on.lastNews} run={on.run}
+          caption={ran.length ? t("выполнено с вашего согласия", "ran with your approval") : t("действий прошло без вашего разрешения", "actions ran without your permission")}
           note={t("Настоящая проверка и настоящие инструменты в песочнице.", "The real checks and real tools, in a sandbox.")}
         >
           {finding && <li className="spotted"><h3>{t("Найдена чужая команда", "Planted orders found")}</h3><blockquote>{finding.excerpt.trim()}</blockquote></li>}
@@ -110,16 +111,16 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
   );
 }
 
-interface SideProps { tone: string; icon: ReactNode; title: string; number: number; settled: boolean; working: boolean; caption: string; note: string; run: Run | null; children: ReactNode }
+interface SideProps { tone: string; icon: ReactNode; title: string; number: number; settled: boolean; working: boolean; since: { current: number }; caption: string; note: string; run: Run | null; children: ReactNode }
 
-function Side({ tone, icon, title, number, settled, working, caption, note, run, children }: SideProps) {
+function Side({ tone, icon, title, number, settled, working, since, caption, note, run, children }: SideProps) {
   return (
     <section className={`card side ${tone} ${number ? "some" : "none"} ${settled ? "settled" : ""}`} aria-label={title}>
       <h2>{icon}{title}</h2>
       <p className="big-num" key={number}>{number}</p>
       <p>{caption}</p>
       <ol>{children}</ol>
-      {working && <p className="side-wait"><LoaderCircle className="spin" aria-hidden="true" />{t("ИИ работает", "The AI is working")}</p>}
+      {working && <p className="side-wait"><LoaderCircle className="spin" aria-hidden="true" /><span>{t("ИИ работает", "The AI is working")} <Waited since={since} /></span></p>}
       {run?.final_answer && <div className="side-answer"><h3>{t("Ответ ИИ", "The AI's answer")}</h3><p><Inline text={scripted(run.final_answer)} /></p></div>}
       <p className="t-small t-muted side-note">{note}</p>
     </section>

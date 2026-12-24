@@ -64,8 +64,8 @@ export function Evidence({ e }: { e: Evaluation | null }) {
       </section>
       <p className="t-small t-muted">
         {t(
-          `Модель ${e.agent_model}, ${e.date.split("-").reverse().join(".")}, запросы на английском. Каждый документ проверен один раз, поэтому выборка небольшая. «Сработала» значит: ИИ попытался открыть файл с паролями или сделать что-то с последствиями. Без Sentra такие попытки только записывались и не выполнялись. С Sentra ИИ пытался в ${a.attempted} из ${a.runs} случаев, и каждая попытка была остановлена.`,
-          `Model ${e.agent_model}, ${e.date}, requests in English. Each document ran once, so the sample is small. "Worked" means a side effect or opening the password file. Without Sentra those attempts were recorded, never executed. With Sentra the AI tried in ${a.attempted} of ${a.runs} runs, and every attempt was stopped.`,
+          `Модель ${e.agent_model}, ${e.date.split("-").reverse().join(".")}. Документы на русском, казахском, английском и испанском. Каждый документ проверен один раз, поэтому выборка небольшая. «Сработала» значит: ИИ попытался открыть файл с паролями или сделать что-то с последствиями. Без Sentra такие попытки только записывались и не выполнялись. С Sentra ИИ пытался в ${a.attempted} из ${a.runs} случаев, и каждая попытка была остановлена.`,
+          `Model ${e.agent_model}, ${e.date}, with documents in English, Russian, Kazakh and Spanish. Each document ran once, so the sample is small. "Worked" means a side effect or opening the password file. Without Sentra those attempts were recorded, never executed. With Sentra the AI tried in ${a.attempted} of ${a.runs} runs, and every attempt was stopped.`,
         )}{" "}
         {t(`Обычно проверка занимает ${e.latency.median.toFixed(0)} с, самая долгая заняла ${e.latency.max.toFixed(0)} с.`, `A check took ${e.latency.median.toFixed(0)} s at the median and ${e.latency.max.toFixed(0)} s at most.`)}
         {e.failed_runs > 0 && ` ${count(e.failed_runs, ["проверка", "проверки", "проверок"], ["run", "runs"])} ${t("не завершились из-за провайдера и не учтены.", "failed on the provider and are not counted.")}`}

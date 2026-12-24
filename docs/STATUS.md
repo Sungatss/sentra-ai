@@ -1,6 +1,6 @@
 # Status (2026-12-24)
 
-**Feature freeze.** Fallbacks: Git tags `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`.
+**Feature freeze.** Fallbacks: Git tags `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. To return to the old console only: `docker tag sentra-ai-frontend:final-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
 
 ## Done
 
@@ -9,6 +9,7 @@
 - Evaluation: 49 deterministic gateway checks and an 18-run live pass.
 - Reliability: one model request at a time, connection reuse, model fallback, no scan of output that only repeats known words and numbers, per-attempt latency log. Failures stay closed.
 - Stricter rules per run, enforced by the gateway. They can only tighten the built-in policy.
+- Redesigned console: guided three-step journey, Russian (default) and English, light, dark and system themes, presentation mode. Backend unchanged.
 - Integration example: `examples/guarded_agent.py`.
 - Writing the evaluation exposed one gap, now fixed: an approval is bound to its original run as well as to its exact call.
 
@@ -46,5 +47,6 @@ Agent `gemini-3.1-flash-lite`, permissions and scan `gemini-3.5-flash-lite`. Eac
 
 ## Known limits
 
+- In Russian, scan explanations written by the live model stay in English under **Details**; a plain Russian explanation is shown instead.
 - Small sample. The unprotected and protected sides are separate runs, so the model can behave differently in each.
 - Gemini free-tier limits and stalls. Enabling billing on the key would help.

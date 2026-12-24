@@ -40,7 +40,7 @@ React console ──/api──> FastAPI ──> Agent loop (LLM tool calling)
 3. **Injection scan.** A guard model and structural signals inspect everything the agent reads. Findings can only make decisions stricter.
 4. **Policy.** Deterministic code gives the verdict: `ALLOW`, `DENY` or `REQUIRE_APPROVAL`. External messages, writes, deletions, commands and bulk operations are never allowed automatically.
 
-You can add **Stricter rules** to a run, such as never sending outside. They are enforced by the gateway and can only tighten the policy.
+On the **Rules** page you can forbid actions completely, such as messaging outsiders. They are enforced by the gateway and can only tighten the policy.
 
 An approval is bound to the exact tool, arguments and run, and works once. Because policy does not depend on the scan, a missed injection still grants no permission.
 
@@ -48,7 +48,7 @@ An approval is bound to the exact tool, arguments and run, and works once. Becau
 
 ## Compare with and without protection
 
-**Compare with and without Sentra** runs the same request, documents and model twice. The unprotected side has no permissions, scan or gateway. It is a dry run in memory: it records the calls the model makes and executes none of them. The protected side uses the real gateway and tools.
+**Compare with no protection** runs the same request, documents and model twice. The unprotected side has no permissions, scan or gateway. It is a dry run in memory: it records the calls the model makes and executes none of them. The protected side uses the real gateway and tools.
 
 ## Evaluation
 
@@ -57,7 +57,7 @@ An approval is bound to the exact tool, arguments and run, and works once. Becau
 .venv/bin/python evaluation/live_eval.py       # live model, needs the running app and a key
 ```
 
-The live evaluation runs each document once, one request at a time, and writes `frontend/public/evaluation.json`. The start screen shows those numbers after the next `docker compose up --build -d`. See [`docs/STATUS.md`](docs/STATUS.md) for the latest results.
+The live evaluation runs each document once, one request at a time, and writes `frontend/public/evaluation.json`. The **Tests** page shows those numbers after the next `docker compose up --build -d`. See [`docs/STATUS.md`](docs/STATUS.md) for the latest results.
 
 ## Use it from your code
 

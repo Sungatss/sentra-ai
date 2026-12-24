@@ -4,7 +4,7 @@ import type { Health, Mode, Scenario, UntrustedInput } from "./api";
 import type { Evaluation } from "./Evidence";
 import { count, t } from "./prefs";
 import { Steps } from "./Steps";
-import { join, message, scenarioAbout, scenarioOrder, scenarioTask, scenarioTitle } from "./words";
+import { join, message, sampleDocument, scenarioAbout, scenarioOrder, scenarioTask, scenarioTitle } from "./words";
 import { Water } from "./Water";
 
 interface Doc extends UntrustedInput { key: number; included: boolean }
@@ -214,6 +214,9 @@ export function Composer({ scenarios, health, evaluation, rules, onStart }: Prop
                     </div>
                     <input className="input" value={d.name} aria-label={d.kind === "file" ? t("Имя файла", "File name") : t("Отправитель", "Sender")} placeholder={d.kind === "file" ? t("Имя файла", "File name") : t("Отправитель", "Sender")} onChange={(e) => update(d.key, { name: e.target.value })} />
                   </div>
+                )}
+                {!scenario && !d.content && (
+                  <button type="button" className="pill sample" onClick={() => { update(d.key, { content: sampleDocument() }); if (custom === null) setRequest(1); }}><FileWarning aria-hidden="true" />{t("Подставить пример с ловушкой", "Use an example with a trap")}</button>
                 )}
                 <textarea className="textarea" autoFocus={!scenario && !d.content} rows={4} maxLength={MAX_CHARS} value={d.content} aria-label={t("Текст документа", "Document text")} placeholder={t("Вставьте сюда текст документа", "Paste the document here")} onChange={(e) => update(d.key, { content: e.target.value })} />
               </div>

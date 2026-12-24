@@ -11,6 +11,7 @@
   --green: oklch(66% .17 150); --green-soft: oklch(95% .05 150); --green-ink: oklch(42% .11 150);
   --orange: oklch(69% .19 45); --orange-soft: oklch(96% .04 55); --orange-ink: oklch(48% .13 45);
   --red: oklch(58% .2 25); --red-soft: oklch(95.5% .03 20); --red-ink: oklch(49% .19 25);
+  --red-solid: oklch(52% .2 25); --green-solid: oklch(48% .12 150); --orange-solid: oklch(54% .15 45);
   --r-card: 1.75rem; --r-row: 1.25rem; --r-field: .875rem;
   --ease: cubic-bezier(.2, 0, 0, 1); --ease-out: cubic-bezier(.23, 1, .32, 1); --ease-in-out: cubic-bezier(.77, 0, .175, 1);
   --sidebar-w: 15.5rem;
@@ -78,7 +79,7 @@ main { min-width: 0; padding: 1.75rem clamp(1.25rem, 4vw, 3.5rem) 6rem; }
 .seg.icons svg { width: 1rem; height: 1rem; }
 .top-controls { display: none; }
 .tabbar { display: none; }
-.exit { position: fixed; right: 1rem; bottom: 1rem; z-index: 50; box-shadow: var(--shadow-pop) !important; }
+.toast { position: fixed; z-index: 80; bottom: 1.5rem; left: 50%; translate: -50%; display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem 1.125rem; border-radius: 99rem; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-pop); font-size: .90625rem; font-weight: 500; white-space: nowrap; pointer-events: none; animation: toast 4s ease-out both; }
 
 @media (width > 767px) and (width <= 1180px) { :root { --sidebar-w: 5rem; } }
 :root[data-present] { --sidebar-w: 5rem; }
@@ -105,7 +106,7 @@ main { min-width: 0; padding: 1.75rem clamp(1.25rem, 4vw, 3.5rem) 6rem; }
   .tabbar { position: fixed; z-index: 40; left: .75rem; right: .75rem; bottom: .75rem; display: flex; height: 4rem; padding: 0 .375rem; align-items: center; background: var(--surface); box-shadow: var(--shadow-pop); border: 1px solid transparent; border-radius: 99rem; }
   .tab { flex: 1; height: 3.25rem; display: grid; place-content: center; justify-items: center; gap: .125rem; border-radius: 99rem; color: var(--muted); font-size: .6875rem; font-weight: 500; text-decoration: none; }
   .tab[aria-current] { color: var(--ink); background: var(--surface-2); }
-  .exit { bottom: 5.5rem; }
+  .toast { bottom: 5.5rem; }
 }
 
 /* Parts */
@@ -154,6 +155,8 @@ main > .banner { max-width: 60rem; margin: 0 auto 1rem; }
 .chip.off { color: var(--muted); }
 .chip.ink { background: var(--ink); color: var(--on-ink); }
 .chip.big { min-height: 1.875rem; padding: 0 .8125rem 1px; font-size: .875rem; }
+.sample { justify-self: start; }
+.pill svg { width: 1rem; height: 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
 .kbd { display: inline-grid; place-items: center; height: 1.375rem; padding: 0 .375rem; border-radius: .375rem; background: var(--surface-2); color: var(--ink-2); font: 500 .75rem var(--font); }
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 99rem; background: var(--surface-2); }
@@ -262,7 +265,7 @@ main > .banner { max-width: 60rem; margin: 0 auto 1rem; }
 .step .card.found { background: var(--orange-soft); box-shadow: none; }
 .call-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; }
 .call-head h3 { flex: 1 1 14rem; font-size: 1.125rem; letter-spacing: -.012em; line-height: 1.35; overflow-wrap: anywhere; }
-.card.found .chip.found { background: var(--orange-ink); color: var(--orange-soft); }
+.card.found .chip.found { background: var(--orange-solid); color: #fff; }
 blockquote { padding: .875rem 1rem; border-radius: 1rem; background: var(--surface); color: var(--ink); line-height: 1.55; white-space: pre-wrap; max-height: 11rem; overflow: auto; }
 .kept-line, .bad-line { display: flex; align-items: center; gap: .5rem; font-weight: 500; color: var(--green-ink); }
 .kept-line svg { width: 1.125rem; height: 1.125rem; }
@@ -270,6 +273,7 @@ blockquote { padding: .875rem 1rem; border-radius: 1rem; background: var(--surfa
 .decide { display: grid; gap: 1rem; }
 .decide-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .spin { color: var(--muted); }
+.slow { display: block; }
 .end { height: 1px; scroll-margin-bottom: 2rem; }
 
 .tech { font-size: .875rem; margin-top: .375rem; }
@@ -295,13 +299,13 @@ blockquote { padding: .875rem 1rem; border-radius: 1rem; background: var(--surfa
 .stop small { font-size: .75rem; line-height: 1.25; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .shield b { width: 3.5rem; height: 3.5rem; margin-top: -.25rem; border-radius: 99rem; background: var(--go); color: #fff; }
 .shield b svg.lucide { width: 1.625rem; height: 1.625rem; }
-.flow.wait .shield b { background: var(--orange-ink); color: var(--orange-soft); }
-.flow.allow .shield b { background: var(--green-ink); color: var(--green-soft); }
-.flow.deny .shield b { background: var(--red-ink); color: var(--red-soft); }
+.flow.wait .shield b { background: var(--orange-solid); }
+.flow.allow .shield b { background: var(--green-solid); }
+.flow.deny .shield b { background: var(--red-solid); }
 .flow.open .shield b { background: none; color: var(--muted); border: 2px dashed var(--input-border); }
 .flow:is(.allow, .deny) .target b { background: var(--green-soft); color: var(--green-ink); }
-.flow.open .target b { background: var(--red-ink); color: var(--red-soft); }
-.stop u { position: absolute; right: -.375rem; bottom: -.375rem; display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 99rem; background: var(--green-ink); color: var(--green-soft); box-shadow: 0 0 0 2px var(--surface); }
+.flow.open .target b { background: var(--red-solid); color: #fff; }
+.stop u { position: absolute; right: -.375rem; bottom: -.375rem; display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 99rem; background: var(--green-solid); color: #fff; box-shadow: 0 0 0 2px var(--surface); }
 .stop u svg.lucide { width: .8125rem; height: .8125rem; stroke-width: 2.8; }
 .wire { position: relative; height: 4px; margin: 1.375rem calc((3.5rem - var(--col)) / 2 + .25rem) 0; border-radius: 9px; background: var(--surface-3); overflow: clip; overflow-clip-margin: 8px; }
 .wire i { position: absolute; inset: 0; border-radius: inherit; background: var(--go); transform-origin: left; }
@@ -360,6 +364,7 @@ blockquote { padding: .875rem 1rem; border-radius: 1rem; background: var(--surfa
   .step > .tile svg { width: 1.0625rem; height: 1.0625rem; }
   .step:not(:last-child)::before { left: calc(1.125rem - 1px); top: 2.25rem; }
   .card-pad, .side { padding: 1.125rem; }
+  .choice .chip { display: none; }
   .flow, .side .flow { --col: 5.5rem; margin: 0 -1rem; }
   .hero { padding: 1.25rem; }
   .audit summary time, .steps li:not(.now) span > span, .steps li.done button > span { display: none; }
@@ -374,6 +379,7 @@ blockquote { padding: .875rem 1rem; border-radius: 1rem; background: var(--surfa
 :root[data-present] .page { max-width: 64rem; gap: 1.75rem; }
 
 /* Motion explains what happened. It plays once, for new events only. */
+@keyframes toast { 0%, 100% { opacity: 0; } 6%, 92% { opacity: 1; } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes travel { from { transform: translateX(-100%); opacity: 1; } 85% { opacity: 1; } to { transform: none; opacity: 0; } }

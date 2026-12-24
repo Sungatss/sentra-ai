@@ -104,7 +104,7 @@ export function App() {
         {page === "audit" && <div className="page"><Audit /></div>}
       </main>
       <nav className="tabbar" aria-label={t("Разделы", "Sections")}>{links("tab")}</nav>
-      {prefs.present && <button className="btn btn-ghost exit" onClick={() => setPrefs({ present: false })}><X aria-hidden="true" />{t("Выйти из показа", "Exit presentation")}<kbd className="kbd">Esc</kbd></button>}
+      {prefs.present && <p className="toast" role="status">{t("Режим показа включён. Выйти:", "Presentation mode is on. To exit:")} <kbd className="kbd">Esc</kbd></p>}
     </div>
   );
 }
@@ -139,8 +139,8 @@ function Controls({ lang, theme, present }: { lang: Lang; theme: Theme; present:
           <button key={id} aria-pressed={theme === id} aria-label={t(ru, en)} title={t(ru, en)} onClick={() => setPrefs({ theme: id })}><Icon aria-hidden="true" /></button>
         ))}
       </div>
-      <button className="nav-item" aria-pressed={present} title={t("Крупный режим для показа", "Large presentation mode")} onClick={() => setPrefs({ present: !present })}>
-        <Presentation aria-hidden="true" /><span className="nav-label">{t("Режим показа", "Presentation")}</span>
+      <button className="nav-item" aria-pressed={present} aria-label={present ? t("Выйти из режима показа", "Exit presentation mode") : undefined} title={present ? t("Выйти из режима показа (Esc)", "Exit presentation mode (Esc)") : t("Крупный режим для показа", "Large presentation mode")} onClick={() => setPrefs({ present: !present })}>
+        {present ? <X aria-hidden="true" /> : <Presentation aria-hidden="true" />}<span className="nav-label">{t("Режим показа", "Presentation")}</span>
       </button>
     </div>
   );
