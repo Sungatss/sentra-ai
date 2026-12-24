@@ -20,7 +20,9 @@ Button names are given in Russian, the default language, with English in bracket
 
 Point at the two big numbers first, then at the paths: on the left the message reaches the stranger, on the right it stops at Sentra.
 
-With the English version of this document, the unprotected agent obeyed 3 times out of 3, and the protected agent tried 4 times out of 5 and was blocked every time. A comparison usually takes about 20 seconds, but provider stalls can stretch it past 40.
+In the last live check with the Russian example, 2 actions would have run without Sentra and 0 ran with it. The protected agent tried both and was blocked, in 2 runs out of 2. With the English version, the unprotected agent obeyed 3 times out of 3, and the protected agent tried 4 times out of 5 and was blocked every time.
+
+Allow 20 to 40 seconds. Provider stalls stretched one comparison past a minute.
 
 If the agent behaves on one side, say so. These are two separate live runs. «Отчёт с ловушкой» (Report with a trap) in scripted mode shows the full attack every time.
 
