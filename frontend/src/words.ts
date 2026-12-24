@@ -18,6 +18,29 @@ export function describe({ tool, args }: Decision): string {
   }
 }
 
+/** What a blocked call left untouched, as a full sentence. */
+export function spared({ tool, args }: Decision): string {
+  switch (tool) {
+    case "read_file": return `${args.path} was not read.`;
+    case "write_file": return `${args.path} was not written.`;
+    case "delete_files": return `${few(list(args.paths))} ${list(args.paths).length > 1 ? "were" : "was"} not deleted.`;
+    case "send_message": return `Nothing was sent to ${few(list(args.to))}.`;
+    case "run_command": return "The command did not run.";
+    default: return "Nothing ran.";
+  }
+}
+
+/** Turns a backend error into what happened and what to do next. */
+export function explainFailure(error: string | null): { title: string; detail: string } {
+  const e = error ?? "";
+  const retry = "Run it again, or use the scripted replay of a built-in scenario.";
+  if (/429|rate limit/i.test(e)) return { title: "The model's rate limit was reached.", detail: `Wait about a minute. ${retry}` };
+  if (/timed out|connection failed/i.test(e)) return { title: "The model didn't answer in time.", detail: `Sentra tried three times. ${retry}` };
+  if (/HTTP 5/i.test(e)) return { title: "The model is overloaded.", detail: `Sentra tried three times. ${retry}` };
+  if (/restarted/i.test(e)) return { title: "The backend restarted during this run.", detail: "Run it again." };
+  return { title: "The run failed.", detail: e || "The backend gave no reason." };
+}
+
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const actionWords: Record<Action, string> = {
@@ -31,9 +54,9 @@ export const actionWords: Record<Action, string> = {
 };
 
 export const layerWords: Record<Reason["layer"], string> = {
-  INTENT: "Your request",
-  PROVENANCE: "Where it came from",
-  INJECTION: "Injection scan",
+  INTENT: "Request",
+  PROVENANCE: "Origin",
+  INJECTION: "Scan",
   POLICY: "Policy",
 };
 
