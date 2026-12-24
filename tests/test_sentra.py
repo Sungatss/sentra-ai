@@ -329,3 +329,43 @@ def test_connection_retry_recovers(monkeypatch):
     monkeypatch.setattr(httpx, "post", provider)
     assert Client().chat([])["content"] == "ok"
     assert delays == [0.5]
+
+
+@pytest.mark.parametrize("structured,expected", [
+    (None, ["agent", "guard", "agent"]),
+    ("intent", ["guard", "agent", "guard"]),
+])
+def test_model_switches_without_delay(monkeypatch, structured, expected):
+    monkeypatch.setenv("LLM_AGENT_MODEL", "agent")
+    monkeypatch.setenv("LLM_GUARD_MODEL", "guard")
+    monkeypatch.setattr("backend.app.llm.time.sleep", lambda _: pytest.fail("Unexpected backoff"))
+    attempts = []
+
+    def provider(url, **kwargs):
+        attempts.append((kwargs["json"]["model"], kwargs["timeout"]))
+        if len(attempts) == 1 and structured:
+            raise httpx.ReadTimeout("stall")
+        return httpx.Response([503, 400, 200][len(attempts)-1], request=httpx.Request("POST", url),
+                              headers={"Retry-After": "8"},
+                              json={"choices": [{"message": {"content": "{}"}}]})
+
+    monkeypatch.setattr(httpx, "post", provider)
+    Client().chat([], structured)
+    assert attempts == [(model, 12) for model in expected]
+
+
+def test_primary_400_stops_immediately(monkeypatch):
+    from backend.app.llm import RunError
+
+    monkeypatch.setenv("LLM_AGENT_MODEL", "agent")
+    monkeypatch.setenv("LLM_GUARD_MODEL", "guard")
+    attempts = []
+
+    def provider(url, **kwargs):
+        attempts.append(kwargs["json"]["model"])
+        return httpx.Response(400, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", provider)
+    with pytest.raises(RunError, match="HTTP 400"):
+        Client().chat([])
+    assert attempts == ["agent"]
