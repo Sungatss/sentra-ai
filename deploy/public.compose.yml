@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
   frontend:
     build: !reset null
-    image: sentra-ai-frontend:redesign-freeze
+    image: ${SENTRA_UI_IMAGE:-sentra-public-ui:753de2e}
     pull_policy: never
     ports: !override ["127.0.0.1:18081:80"]
     volumes:

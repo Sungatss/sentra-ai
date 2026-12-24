@@ -2,11 +2,11 @@
 
 [Open SENTRA](https://omarchy.tail871729.ts.net:8443/). Log in as `presenter`. Retrieve the generated password privately on the host with `cat ~/.local/state/sentra-m15/presenter.password`. For a guest, use `deploy/configure omarchy.tail871729.ts.net:8443 guest1` and give only that person their generated password. Never send the Gemini key.
 
-The demo runs from `deploy/m15` using the existing `sentra-ai-frontend:redesign-freeze` image. [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) terminates HTTPS on port 8443 and forwards to nginx on loopback port 18081. The deployment uses the host's Docker daemon and a separate Compose project, private network and volumes. The machine must stay awake and online. No authorized dedicated Docker host was identified. This temporary deployment has no uptime guarantee.
+The demo runs from `deploy/m15` using the onboarding UI image `sentra-public-ui:753de2e`. [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) terminates HTTPS on port 8443 and forwards to nginx on loopback port 18081. The deployment uses the host's Docker daemon and a separate Compose project, private network and volumes. The machine must stay awake and online. No authorized dedicated Docker host was identified. This temporary deployment has no uptime guarantee.
 
 ## Start on the demo host
 
-Use the repository root on this branch. The host already has Docker Compose, OpenSSL, Python 3, Tailscale with Funnel enabled and the frozen frontend image. The server-side Gemini configuration is the existing private environment file. On a fresh checkout set SENTRA_ENV to the absolute path of an equivalent file, using the provider variables in .env.example. To make a missing frontend image, build the frontend from the redesign-freeze tag and tag it sentra-ai-frontend:redesign-freeze.
+Use the repository root on this branch. The host already has Docker Compose, OpenSSL, Python 3, Tailscale with Funnel enabled and the onboarding frontend image. The server-side Gemini configuration is the existing private environment file. On a fresh checkout set SENTRA_ENV to the absolute path of an equivalent file, using the provider variables in .env.example. To recreate the onboarding image, run `git archive 753de2e:frontend | docker build -t sentra-public-ui:753de2e -`. For a UI-only rollback with SENTRA_ENV set, run `SENTRA_UI_IMAGE=sentra-ai-frontend:redesign-freeze deploy/stack up -d --no-deps --no-build frontend`.
 
 ```sh
 export SENTRA_ENV=/mnt/projects/sentra-ai/.env
