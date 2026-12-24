@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import httpx
 
-from .gateway import ACTIONS, TOOLS
+from .catalog import ACTIONS, TOOLS
 from .scenarios import SCENARIOS
 
 INTENT = """Extract explicit user intent only. Return JSON with summary (string),

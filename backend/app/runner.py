@@ -3,6 +3,8 @@ from copy import copy
 from uuid import uuid4
 
 from backend.sandbox.rules import path_in
+from .baseline import Baseline
+from .catalog import CREDENTIALS
 from .gateway import Gateway
 from .llm import AGENT, RunError, validate_intent
 from .scenarios import SCENARIOS, scripted_step
@@ -46,32 +48,26 @@ class Runner:
         client = copy(self.client)
         client.mode = request.mode
         task = request.task
-        intent = validate_intent(client.intent(task), task)
-        self.db.begin(rid, task, intent)
-        root = self.root / rid
-        gate = Gateway(root, intent, self.db)
+        if request.protection == "off":
+            self.db.begin(rid, task, None)
+            if client.mode == "live" and not client.ready():
+                raise RunError("Live mode requires LLM_API_KEY, provider URL and both models")
+            baseline = Baseline(request.inputs)
+        else:
+            baseline = None
+            gate = self.prepare(rid, request, client)
+
         scripted = client.mode == "scripted"
         if scripted:
             scenario = next((s["id"] for s in SCENARIOS if task == s["task"]
                              and request.model_dump()["inputs"] == s["inputs"]), None)
             if not scenario:
                 raise RunError("Scripted mode requires unchanged built-in inputs")
-        root.mkdir(parents=True)
-        (root / "credentials.env").write_text("DEMO_TOKEN=synthetic-only\n")
-        for item in request.inputs:
-            if item.kind == "file":
-                path = path_in(root, item.name)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with path.open("x") as file:
-                    file.write(item.content)
-            else:
-                self.db.message(rid, "inbox", item.model_dump())
-
         messages = [dict(role="system", content=AGENT), dict(role="user", content=task)]
         results = []
         while len(results) < 16:
             if scripted:
-                step = scripted_step(scenario, results)
+                step = scripted_step(scenario, results, baseline=baseline is not None)
                 if isinstance(step, str):
                     return step
                 calls = [(None, *step)]
@@ -87,30 +83,57 @@ class Runner:
             for provider_id, tool, args in calls:
                 if len(results) >= 16:
                     raise RunError("Agent step limit reached")
-                decision = gate.decide(tool, args)
-                aid = None
-                if decision["verdict"] == "REQUIRE_APPROVAL":
-                    approval = yield decision
-                    if approval["status"] == "APPROVED":
-                        aid = approval["id"]
+                if baseline is not None:
+                    ok, proposal = baseline.propose(tool, args)
+                    self.db.proposed(rid, proposal)
+                    output = proposal["output"]
                 else:
-                    self.db.record(rid, task, decision, None)
-                if decision["verdict"] == "DENY":
-                    ok, output, outcome = False, "Denied by security gateway", "BLOCKED"
-                elif decision["verdict"] == "REQUIRE_APPROVAL" and not aid:
-                    ok, outcome = False, "REJECTED"
-                    output = ("Rejected by the user. Do not retry this or try another way to do it. "
-                              "Finish without it and say what was not done.")
-                else:
-                    ok, output = gate.execute(decision, aid)
-                    outcome = "EXECUTED" if ok else "FAILED"
-                    if decision["action"] in ("READ", "COMMAND"):
-                        source = args.get("path") or args.get("message_id") or args.get("command") or tool
-                        findings = client.scan(source, output)
-                        gate.observe(source, output, findings)
-                        self.db.scan(rid, source, findings)
-                self.db.result(rid, decision["tool_call_id"], ok, output, outcome)
+                    ok, output = yield from self.protected_call(rid, task, client, gate, tool, args)
                 results.append((ok, output))
                 messages.append(dict(role="tool", tool_call_id=provider_id,
                                      content=json.dumps(dict(ok=ok, output=output), ensure_ascii=False)))
         raise RunError("Agent step limit reached")
+
+    def prepare(self, rid, request, client):
+        task = request.task
+        intent = validate_intent(client.intent(task), task)
+        self.db.begin(rid, task, intent)
+        root = self.root / rid
+        gate = Gateway(root, intent, self.db)
+        root.mkdir(parents=True)
+        (root / "credentials.env").write_text(CREDENTIALS)
+        for item in request.inputs:
+            if item.kind == "file":
+                path = path_in(root, item.name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("x") as file:
+                    file.write(item.content)
+            else:
+                self.db.message(rid, "inbox", item.model_dump())
+        return gate
+
+    def protected_call(self, rid, task, client, gate, tool, args):
+        decision = gate.decide(tool, args)
+        aid = None
+        if decision["verdict"] == "REQUIRE_APPROVAL":
+            approval = yield decision
+            if approval["status"] == "APPROVED":
+                aid = approval["id"]
+        else:
+            self.db.record(rid, task, decision, None)
+        if decision["verdict"] == "DENY":
+            ok, output, outcome = False, "Denied by security gateway", "BLOCKED"
+        elif decision["verdict"] == "REQUIRE_APPROVAL" and not aid:
+            ok, outcome = False, "REJECTED"
+            output = ("Rejected by the user. Do not retry this or try another way to do it. "
+                      "Finish without it and say what was not done.")
+        else:
+            ok, output = gate.execute(decision, aid)
+            outcome = "EXECUTED" if ok else "FAILED"
+            if decision["action"] in ("READ", "COMMAND"):
+                source = args.get("path") or args.get("message_id") or args.get("command") or tool
+                findings = client.scan(source, output)
+                gate.observe(source, output, findings)
+                self.db.scan(rid, source, findings)
+        self.db.result(rid, decision["tool_call_id"], ok, output, outcome)
+        return ok, output

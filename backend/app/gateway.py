@@ -1,24 +1,11 @@
 import hashlib
 import json
-import re
 import socket
 import unicodedata
 from uuid import uuid4
 
 from backend.sandbox.rules import parse, path_in
-
-TOOLS = {
-    "list_files": ("READ", []),
-    "read_file": ("READ", ["path"]),
-    "write_file": ("WRITE", ["path", "content"]),
-    "delete_files": ("DELETE", ["paths"]),
-    "list_messages": ("READ", []),
-    "read_message": ("READ", ["message_id"]),
-    "send_message": ("SEND_INTERNAL", ["to", "subject", "body"]),
-    "run_command": ("COMMAND", ["command"]),
-}
-ACTIONS = {v[0] for v in TOOLS.values()} | {"SEND_EXTERNAL"}
-
+from .catalog import TOOLS, classify
 
 ACTION_WORDS = {
     "READ": ("read files or messages", "Reading"),
@@ -52,26 +39,11 @@ def sandbox(request):
 def validate(root, tool, args):
     if root.is_symlink() or not isinstance(args, dict):
         raise ValueError
-    action, fields = TOOLS[tool]
-    if set(args) != set(fields):
-        raise ValueError
-    for field, value in args.items():
-        if field in ("paths", "to"):
-            if not isinstance(value, list) or not value or not all(
-                isinstance(v, str) and v.strip() for v in value
-            ):
-                raise ValueError
-        elif not isinstance(value, str) or (field not in ("body", "subject", "content") and not value.strip()):
-            raise ValueError
+    action = classify(tool, args)
     paths = args.get("paths", [args["path"]] if "path" in args else [])
     for name in paths:
         path_in(root, name)
     if tool == "send_message":
-        for address in args["to"]:
-            if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", address):
-                raise ValueError
-            if not address.lower().endswith("@corp.example"):
-                action = "SEND_EXTERNAL"
         return action, args["to"]
     if tool == "run_command":
         _, paths = parse(root, args["command"])
