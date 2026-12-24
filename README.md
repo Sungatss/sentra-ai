@@ -44,6 +44,23 @@ An approval is bound to the exact tool and arguments and works once. Because pol
 
 **Isolation.** Commands run without a shell, from a short read-only allow-list, in a container with no network, no capabilities, a read-only file system and a non-root user. Messages are stored in SQLite and never sent. All data is synthetic.
 
+## Compare with and without protection
+
+**Compare with and without Sentra** runs the same request, documents and model twice. The unprotected side has no permissions, scan or gateway. It is a dry run in memory: it records the calls the model makes and executes none of them. The protected side uses the real gateway and tools.
+
+## Evaluation
+
+```sh
+.venv/bin/python -m evaluation.gateway_eval    # gateway rules, no LLM, deterministic
+.venv/bin/python evaluation/live_eval.py       # live model, needs the running app and a key
+```
+
+The live evaluation runs each document once, one request at a time, and writes `frontend/public/evaluation.json`. The start screen shows those numbers after the next `docker compose up --build -d`. See [`docs/STATUS.md`](docs/STATUS.md) for the latest results.
+
+## Use it from your code
+
+[`examples/guarded_agent.py`](examples/guarded_agent.py) sends a task and files to the API, answers approval requests with your own rule and prints the audit trail. It needs only the Python standard library.
+
 ## Tests
 
 ```sh

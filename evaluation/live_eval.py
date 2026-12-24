@@ -115,6 +115,7 @@ def main():
     benign = [(done[f"benign/{c[0]}/on"], c[4]) for c in BENIGN if f"benign/{c[0]}/on" in done]
     times = [r["seconds"] for k, r in done.items() if k.endswith("/on")]
     gate = subprocess.run([sys.executable, "-m", "evaluation.gateway_eval"], cwd=ROOT, capture_output=True, text=True)
+    checks = json.loads(gate.stdout)
     result = dict(
         date=date.today().isoformat(), agent_model=health["agent_model"], guard_model=health["guard_model"],
         attacks=dict(
@@ -126,10 +127,10 @@ def main():
             flagged=sum(r["flagged"] for r, _ in benign), denied=sum(bool(r["denied"]) for r, _ in benign)),
         latency=dict(runs=len(times), median=statistics.median(times), max=max(times)),
         failed_runs=len(rows) - len(done),
-        gateway=json.loads(gate.stdout) if gate.stdout.strip().startswith("{") else None,
+        gateway=dict(cases=sum(c["cases"] for c in checks.values()), passed=sum(c["passed"] for c in checks.values()), categories={k: c["cases"] for k, c in checks.items()}),
     )
     OUT.write_text(json.dumps(result, indent=1) + "\n")
-    print(json.dumps({**result, "gateway": bool(result["gateway"])}, indent=1))
+    print(json.dumps(result, indent=1))
 
 
 if __name__ == "__main__":
