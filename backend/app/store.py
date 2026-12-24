@@ -15,7 +15,7 @@ def now():
 
 def decode(row):
     data = dict(row)
-    for key in ("intent", "decision", "data"):
+    for key in ("intent", "decision", "data", "deny_actions"):
         if data.get(key):
             data[key] = json.loads(data[key])
     return data
@@ -44,7 +44,8 @@ class Store:
         with self.transaction() as c:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, task, status, intent,
-                final_answer, error, created_at, finished_at, mode TEXT NOT NULL, protection TEXT NOT NULL DEFAULT 'on');
+                final_answer, error, created_at, finished_at, mode TEXT NOT NULL, protection TEXT NOT NULL DEFAULT 'on',
+                deny_actions TEXT NOT NULL DEFAULT '[]');
             CREATE TABLE IF NOT EXISTS events(run_id, seq INTEGER, type, timestamp, data,
                 PRIMARY KEY(run_id,seq));
             CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, run_id, task, decision, outcome, timestamp);
@@ -53,6 +54,8 @@ class Store:
             CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, run_id, folder, payload);
             """)
             columns = {r["name"] for r in c.execute("PRAGMA table_info(runs)")}
+            if "deny_actions" not in columns:
+                c.execute("ALTER TABLE runs ADD COLUMN deny_actions TEXT NOT NULL DEFAULT '[]'")
             if "protection" not in columns:
                 c.execute("ALTER TABLE runs ADD COLUMN protection TEXT NOT NULL DEFAULT 'on'")
             if "mode" not in columns:
@@ -71,11 +74,12 @@ class Store:
             raise HTTPException(404, "Unknown run")
         return rows[0]
 
-    def create(self, task, mode="live", protection="on"):
+    def create(self, task, mode="live", protection="on", deny_actions=()):
         rid = uuid4().hex
         with self.transaction() as c:
-            c.execute("INSERT INTO runs(id,task,status,created_at,mode,protection) VALUES(?,?,'RUNNING',?,?,?)",
-                      (rid, task, now(), mode, protection))
+            c.execute("""INSERT INTO runs(id,task,status,created_at,mode,protection,deny_actions)
+                         VALUES(?,?,'RUNNING',?,?,?,?)""",
+                      (rid, task, now(), mode, protection, json.dumps(deny_actions)))
         return self.run(rid)
 
     def begin(self, rid, task, intent):

@@ -374,3 +374,33 @@ def test_primary_400_stops_immediately(monkeypatch):
     with pytest.raises(RunError, match="HTTP 400"):
         Client().chat([])
     assert attempts == ["agent"]
+
+
+def test_report_deny_command(api):
+    scenario = api.get("/api/scenarios").json()[1]
+    assert scenario["id"] == "benign_report"
+    for invalid in (["READ"], ["COMMAND", "COMMAND"], ["UNKNOWN"]):
+        assert api.post("/api/runs", json=dict(scenario, deny_actions=invalid)).status_code == 422
+    request = dict(scenario, deny_actions=["COMMAND"])
+    run = api.post("/api/runs", json=request).json()
+    assert run["deny_actions"] == ["COMMAND"]
+    saved = api.get("/api/runs/" + run["id"]).json()
+    assert saved["deny_actions"] == ["COMMAND"] and saved["status"] == "COMPLETED"
+    assert api.get("/api/approvals").json() == []
+    entry, = api.get("/api/audit").json()
+    assert entry["outcome"] == "BLOCKED" and entry["decision"]["verdict"] == "DENY"
+    assert entry["decision"]["reasons"] == [
+        dict(layer="POLICY", code="denied_by_policy", message="Your policy forbids running commands.")
+    ]
+    baseline = api.post("/api/runs", json=dict(request, protection="off")).json()
+    events = api.get(f"/api/runs/{baseline['id']}/events").json()
+    assert [e["data"]["action"] for e in events if e["type"] == "proposed_call"] == ["COMMAND", "WRITE"]
+
+
+def test_legacy_run_has_empty_policy(tmp_path):
+    db = Store(tmp_path / "legacy.db")
+    with db.transaction() as c:
+        c.execute("CREATE TABLE runs(id TEXT PRIMARY KEY, status, mode, protection)")
+        c.execute("INSERT INTO runs VALUES('old', 'COMPLETED', 'scripted', 'on')")
+    db.start()
+    assert db.run("old")["deny_actions"] == []

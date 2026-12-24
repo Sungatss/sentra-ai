@@ -99,7 +99,7 @@ class Runner:
         intent = validate_intent(client.intent(task), task)
         self.db.begin(rid, task, intent)
         root = self.root / rid
-        gate = Gateway(root, intent, self.db)
+        gate = Gateway(root, intent, self.db, deny_actions=frozenset(request.deny_actions))
         root.mkdir(parents=True)
         (root / "credentials.env").write_text(CREDENTIALS)
         for item in request.inputs:
