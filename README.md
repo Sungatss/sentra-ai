@@ -19,6 +19,8 @@ cp .env.example .env   # set LLM_API_KEY; the defaults use Gemini Flash-Lite mod
 docker compose up -d
 ```
 
+A private HTTPS demo of this version runs at <https://omarchy.tail871729.ts.net:8443/> and needs a login from the team. [`deploy/README.md`](deploy/README.md) covers how it is run, limited and rolled back.
+
 The defaults use Gemini through its OpenAI-compatible API. Another provider works if it supports tool calling and JSON-schema output; change `LLM_BASE_URL` and the two models. `.env` is ignored by Git.
 
 ## How it works
@@ -45,6 +47,8 @@ On the **Rules** page you can forbid actions completely, such as messaging outsi
 An approval is bound to the exact tool, arguments and run, and works once. Because policy does not depend on the scan, a missed injection still grants no permission.
 
 **Isolation.** Commands run without a shell, from a short read-only allow-list, in a container with no network, no capabilities, a read-only file system and a non-root user. Messages are stored in SQLite and never sent. All data is synthetic.
+
+**Models.** A live run shows its current stage, the agent and analyzer models it really used, and any fallback or provider trouble. **Details** lists every attempt. All of it comes from the backend's record of each model call; scripted replays call no model and show none.
 
 ## Compare with and without protection
 
@@ -79,12 +83,12 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pytes
 - The gateway controls actions, not the truth of the answer: a document can still mislead a summary.
 - The backend container has ordinary outbound network access so it can reach the LLM provider. Document text is sent to that provider.
 - On Gemini's free tier, runs take about 10 to 35 seconds, sometimes longer when the provider stalls, and requests per minute are limited. Start one run at a time. The two Flash-Lite models have separate quotas and stand in for each other on retries.
-- There is no login. The console listens on localhost only.
+- The local console has no login and listens on localhost only. The HTTPS demo adds a login, a separate session per browser and request limits.
 
 ## AI tools used
 
 - **Claude Code** (Claude Opus 5.6): coordination, API contract, frontend, integration, documentation.
-- **Codex CLI** (`gpt-6.3-astra`): backend, gateway, sandbox, tests.
+- **Codex CLI** (`gpt-6.3-astra`): backend, gateway, sandbox, tests, HTTPS deployment.
 - **Orca ADE**: parallel worktrees and agent messaging.
 
 See [`AGENTS.md`](AGENTS.md) for the policy table, [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the API and [`docs/DEMO.md`](docs/DEMO.md) for the demo script.

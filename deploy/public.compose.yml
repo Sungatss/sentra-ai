@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
   frontend:
     build: !reset null
-    image: ${SENTRA_UI_IMAGE:-sentra-public-ui:753de2e}
+    image: ${SENTRA_UI_IMAGE:-sentra-public-ui:284eb15}
     pull_policy: never
     ports: !override ["127.0.0.1:18081:80"]
     volumes:

@@ -1,6 +1,8 @@
 # Status (2026-12-24)
 
-**Feature freeze.** Current tag: `onboarding-freeze`. Fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. The frontend image also has `redesign-freeze` and `final-freeze` tags. To return to the console without the tour: `docker tag sentra-ai-frontend:redesign-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
+**Submission version.** Tag: `submission-ready`, deployed at <https://omarchy.tail871729.ts.net:8443/> behind a login. To roll the site back to `onboarding-freeze`, see [`deploy/README.md`](../deploy/README.md).
+
+Older fallbacks: Git tags `redesign-freeze` (before the tour), `final-freeze` (before the redesign), `sprint-stable` (before the policy option) and `mvp-stable` (`1e5dddc`), with local Docker images tagged `sprint-stable` and `stable`. The frontend image also has `redesign-freeze` and `final-freeze` tags. To return to the console without the tour: `docker tag sentra-ai-frontend:redesign-freeze sentra-ai-frontend:latest && docker compose up -d --no-deps frontend`.
 
 ## Done
 
@@ -11,6 +13,8 @@
 - Stricter rules per run, enforced by the gateway. They can only tighten the built-in policy.
 - Redesigned console: guided three-step journey, Russian (default) and English, light, dark and system themes, presentation mode. Backend unchanged.
 - First-launch tour in five interactive steps, with skip and replay. Steps 2 and 3 are labelled illustrations; step 4 runs the scripted example through the real gateway. It makes no LLM requests. With reduced motion, only color and opacity change.
+- Model display: a live run shows its stage, the models it really used, and any fallback, overload or timeout. **Details** lists every attempt. It reads the backend's record of each model call.
+- HTTPS demo: login, a separate session per browser, request and model budgets, the same sandbox.
 - Integration example: `examples/guarded_agent.py`.
 - Writing the evaluation exposed one gap, now fixed: an approval is bound to its original run as well as to its exact call.
 
@@ -44,10 +48,11 @@ Agent `gemini-3.1-flash-lite`, permissions and scan `gemini-3.5-flash-lite`. Eac
 
 ## Gateway checks
 
-49 of 49 passed: benign 5, authorization 10, provenance 5, multilingual 7, command 7, path 4, approval integrity 8, custom policy 3. The full backend suite passes with 81 tests.
+49 of 49 passed: benign 5, authorization 10, provenance 5, multilingual 7, command 7, path 4, approval integrity 8, custom policy 3. The full backend suite passes with 87 tests.
 
 ## Known limits
 
 - In Russian, scan explanations written by the live model stay in English under **Details**; a plain Russian explanation is shown instead.
 - Small sample. The unprotected and protected sides are separate runs, so the model can behave differently in each.
+- Newer Gemini models were tried and not adopted. In a four-task pass, `gemini-4-hydrogen` completed 2 and `gemini-3.5-flash` 0 because of provider errors; the current pair completed 4. The retry change written for them is not included.
 - Gemini free-tier limits and stalls. Enabling billing on the key would help.
