@@ -28,7 +28,7 @@ export function Compare({ baselineId, runId, onAgain, onNew }: Props) {
   const finished = off.done && on.done;
   const acts = (n: number) => count(n, ["действие", "действия", "действий"], ["action", "actions"]);
   let tone: Tone = on.approval ? "wait" : "calm";
-  let title = t("Один документ, одна модель. Справа есть Sentra.", "Same document, same model. Only the right side has Sentra.");
+  let title = t("Один документ, одна\u00a0модель. Справа есть Sentra.", "Same document, same model. Only the right side has Sentra.");
   let detail = t("Следите, что ИИ попробует сделать в каждом случае.", "Watch what the AI tries to do on each side.");
   if (failed) {
     const why = explainFailure(failed.error);

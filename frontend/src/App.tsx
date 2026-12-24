@@ -1,10 +1,11 @@
-import { FlaskConical, History, Monitor, Moon, Presentation, ShieldCheck, SlidersHorizontal, Sun, X, type LucideIcon } from "lucide-react";
+import { Compass, FlaskConical, History, Monitor, Moon, Presentation, ShieldCheck, SlidersHorizontal, Sun, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Action, type Health, type Mode, type Scenario, type UntrustedInput } from "./api";
 import { Audit } from "./Audit";
 import { Compare } from "./Compare";
 import { Composer } from "./Composer";
 import { Evidence, type Evaluation } from "./Evidence";
+import { Onboarding } from "./Onboarding";
 import { setPrefs, t, usePrefs, type Lang, type Theme } from "./prefs";
 import { Rules } from "./Rules";
 import { RunView } from "./RunView";
@@ -66,6 +67,9 @@ export function App() {
     const run = await api.createRun(task, inputs, mode, deny);
     window.location.hash = baseline ? `compare/${baseline.id}/${run.id}` : `run/${run.id}`;
   };
+  // A first visit opens the tour. A link to a run or a page goes straight there.
+  const touring = hash === "welcome" || (!prefs.toured && hash === "");
+  const endTour = (to: string) => { setPrefs({ toured: true }); window.location.hash = to; };
   const again = () => { window.location.hash = ""; };
   const restart = () => { setDraft((d) => d + 1); setLastRun(""); again(); };
 
@@ -81,18 +85,24 @@ export function App() {
     </a>
   ));
 
+  const controls = <Controls lang={prefs.lang} theme={prefs.theme} present={prefs.present} />;
+  const toast = prefs.present && <p className="toast" role="status">{t("Режим показа включён. Выйти:", "Presentation mode is on. To exit:")} <kbd className="kbd">Esc</kbd></p>;
+
   return (
-    <div className="app">
+    <>
+    {touring && <Onboarding scenarios={scenarios} controls={controls} onDone={endTour} />}
+    <div className="app" hidden={touring}>
       <aside className="sidebar">
         <a className="brand" href="#" onClick={restart} title="Sentra"><img src="/favicon.svg" alt="" /><span className="nav-label">Sentra</span></a>
         <nav aria-label={t("Разделы", "Sections")}>{links("nav-item")}</nav>
         <div className="side-foot">
           {health && <Status health={health} />}
-          <Controls lang={prefs.lang} theme={prefs.theme} present={prefs.present} />
+          <a className="nav-item" href="#welcome" title={t("Знакомство с Sentra", "Tour of Sentra")}><Compass aria-hidden="true" /><span className="nav-label">{t("Знакомство", "Tour")}</span></a>
+          {controls}
         </div>
       </aside>
       <main>
-        <div className="top-controls"><a className="brand" href="#" onClick={restart}><img src="/favicon.svg" alt="" />Sentra</a><Controls lang={prefs.lang} theme={prefs.theme} present={prefs.present} /></div>
+        <div className="top-controls"><a className="brand" href="#" onClick={restart}><img src="/favicon.svg" alt="" /><span>Sentra</span></a><a className="btn-icon" href="#welcome" aria-label={t("Знакомство с Sentra", "Tour of Sentra")}><Compass aria-hidden="true" /></a>{controls}</div>
         {loadError != null && <p className="banner bad" role="alert">{t("Нет связи с сервером. Пробуем подключиться снова.", `Can't reach the backend. ${message(loadError)} Retrying.`)}</p>}
         <div className="page" hidden={page !== "check" || isRun}>
           <Composer key={draft} scenarios={scenarios} health={health} evaluation={evaluation} rules={deny.length} onStart={start} />
@@ -104,8 +114,9 @@ export function App() {
         {page === "audit" && <div className="page"><Audit /></div>}
       </main>
       <nav className="tabbar" aria-label={t("Разделы", "Sections")}>{links("tab")}</nav>
-      {prefs.present && <p className="toast" role="status">{t("Режим показа включён. Выйти:", "Presentation mode is on. To exit:")} <kbd className="kbd">Esc</kbd></p>}
     </div>
+    {toast}
+    </>
   );
 }
 
