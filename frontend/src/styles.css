@@ -30,6 +30,7 @@ button:not(:disabled):active, .upload:active { scale: 0.96; }
 .doc-name:active { scale: 1 !important; }
 button:disabled { cursor: not-allowed; opacity: 0.45; }
 a { color: var(--indigo); }
+code, pre, blockquote, textarea, .args dd { font-variant-ligatures: none; }
 code, pre, .args dd { font-family: var(--mono); font-size: 0.8125rem; }
 :focus-visible { outline: 3px solid #6f69e0; outline-offset: 2px; }
 [hidden] { display: none !important; }

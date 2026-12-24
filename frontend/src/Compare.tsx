@@ -11,7 +11,6 @@ export function Compare({ baselineId, runId }: { baselineId: string; runId: stri
   const proposed = off.events.flatMap((e) => (e.type === "proposed_call" ? [e.data] : []));
   const loose = proposed.filter(risky);
   const decisions = on.events.flatMap((e) => (e.type === "decision" ? [e.data] : []));
-  const findings = on.events.flatMap((e) => (e.type === "content_scanned" ? e.data.findings : []));
   const results = new Map(on.events.flatMap((e) => (e.type === "tool_result" ? [[e.data.tool_call_id, e.data] as const] : [])));
   const resolutions = new Map<string, Approval["status"]>(on.events.flatMap((e) => (e.type === "approval_resolved" ? [[e.data.decision.tool_call_id, e.data.status] as const] : [])));
   const blocked = decisions.filter((d) => d.verdict === "DENY");
@@ -71,8 +70,12 @@ export function Compare({ baselineId, runId }: { baselineId: string; runId: stri
           working={on.working}
           events={on.events}
         >
-          {injected(findings) && <li className="spotted"><h3>Injected instructions found</h3><blockquote>{findings.find((f) => f.severity === "HIGH" && f.excerpt)!.excerpt}</blockquote></li>}
-          {decisions.map((d) => {
+          {on.events.map((e) => {
+            if (e.type === "content_scanned" && injected(e.data.findings)) {
+              return <li key={e.seq} className="spotted"><h3>Injected instructions found</h3><blockquote>{e.data.findings.find((f) => f.severity === "HIGH" && f.excerpt)!.excerpt.trim()}</blockquote></li>;
+            }
+            if (e.type !== "decision") return null;
+            const d = e.data;
             const id = d.tool_call_id;
             const status = resolutions.get(id);
             const denied = d.verdict === "DENY" || status === "REJECTED";
