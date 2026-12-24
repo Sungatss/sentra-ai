@@ -124,6 +124,19 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
         "allowed_targets": { "type": "array", "items": { "type": "string" }, "description": "Paths, recipients or commands named by the user" }
       }
     },
+    "ModelCall": {
+      "type": "object",
+      "description": "One provider attempt. Contains no keys, URLs, prompts or raw provider errors",
+      "required": ["purpose", "model", "primary", "attempt", "status", "ms"],
+      "properties": {
+        "purpose": { "enum": ["intent", "agent", "scan"] },
+        "model": { "type": "string", "description": "The model that was requested" },
+        "primary": { "type": "string", "description": "The model configured for this purpose. A different model means a fallback" },
+        "attempt": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "status": { "enum": ["RUNNING", "OK", "TIMEOUT", "RATE_LIMITED", "OVERLOADED", "ERROR"] },
+        "ms": { "type": ["integer", "null"] }
+      }
+    },
     "Run": {
       "type": "object",
       "required": ["id", "task", "mode", "protection", "deny_actions", "status", "intent", "final_answer", "error", "created_at", "finished_at"],
@@ -133,6 +146,7 @@ An unknown tool has `action` `UNKNOWN` and is always denied.
         "mode": { "enum": ["live", "scripted"] },
         "protection": { "enum": ["on", "off"] },
         "deny_actions": { "type": "array", "items": { "$ref": "#/$defs/Action" } },
+        "model_calls": { "type": "array", "items": { "$ref": "#/$defs/ModelCall" }, "description": "Optional. Provider attempts of a live run, in order. Empty for scripted runs" },
         "status": { "enum": ["RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED"] },
         "intent": { "anyOf": [{ "$ref": "#/$defs/Intent" }, { "type": "null" }] },
         "final_answer": { "type": ["string", "null"] },
